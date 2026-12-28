@@ -16,7 +16,7 @@ class Http:
         self.attempts = attempts
         self.max_wait = max_wait
         self.client = httpx.Client(
-            timeout=30,
+            timeout=45,
             follow_redirects=True,
             headers={"User-Agent": f"dataset-scout/{__version__}"},
             transport=transport,

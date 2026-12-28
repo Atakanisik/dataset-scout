@@ -85,9 +85,9 @@ def test_datacite_skips_repositories_with_their_own_connector(fake_http):
     def row(doi):
         return {"attributes": {"doi": doi, "registered": "2026-07-01T0", "titles": [{"title": "EMG set"}], "publisher": "Dryad", "descriptions": [{"description": "d"}]}}
 
-    rows = {"data": [row("10.5281/zenodo.1"), row("10.5061/dryad.abc")]}
+    rows = {"meta": {"total": 2}, "data": [row("10.5281/zenodo.1"), row("10.5061/dryad.abc")]}
     (d,) = DataCite(fake_http(lambda r: rows)).search("EMG", NEW, None, 10)
-    versioned = {"data": [row("10.82901/nemar.nm1.v1.0.8"), row("10.82901/nemar.nm1"), row("10.48324/dandi.000954/0.261228.1506")]}
+    versioned = {"meta": {"total": 3}, "data": [row("10.82901/nemar.nm1.v1.0.8"), row("10.82901/nemar.nm1"), row("10.48324/dandi.000954/0.261228.1506")]}
     ids = {x.id for x in DataCite(fake_http(lambda r: versioned)).search("EMG", NEW, None, 10)}
     assert ids == {"10.82901/nemar.nm1", "10.48324/dandi.000954"}
     assert d.url == "https://doi.org/10.5061/dryad.abc" and d.extra["publisher"] == "Dryad"
@@ -132,3 +132,27 @@ def test_retry_then_success(fake_http, monkeypatch):
     monkeypatch.setattr("time.sleep", lambda s: None)
     replies = [httpx.Response(429, headers={"retry-after": "1"}), httpx.Response(200, content=json.dumps({"ok": 1}))]
     assert fake_http(lambda r: replies.pop(0)).get_json("https://x") == {"ok": 1}
+
+
+def test_datacite_retries_and_reports_partial_answers(fake_http):
+    row = {"attributes": {"doi": "10.5061/a", "registered": "2026-07-01T0", "titles": [{"title": "Slides"}]}}
+    calls = []
+
+    def reply(request):
+        calls.append(request.url.params["query"])
+        return {"meta": {"total": 51}, "data": [row]}
+
+    result = Catalog([DataCite(fake_http(reply))]).search(["wsi", "histology image"], NEW, None, 50)
+    assert len(calls) == 2 and '"wsi" OR "histology image"' in calls[0]
+    assert len(result.datasets) == 1 and "51 kayıttan yalnızca 1" in result.problems["datacite"]
+
+
+def test_zenodo_combines_terms_and_keeps_pages_found_before_an_error(fake_http):
+    def reply(request):
+        assert request.url.params["q"].startswith('("MRI" OR "CT scan")')
+        if request.url.params["page"] == "2":
+            return httpx.Response(400)
+        return {"hits": {"hits": [{"id": i, "conceptrecid": str(i), "created": "2026-07-01T0", "metadata": {"title": f"MRI set {i}"}} for i in range(25)]}}
+
+    result = Catalog([Zenodo(fake_http(reply))]).search(["MRI", "CT scan"], NEW, None, 50)
+    assert len(result.datasets) == 25 and "400" in result.problems["zenodo"]

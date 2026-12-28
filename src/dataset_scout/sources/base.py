@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from datetime import date
 
 from ..http import Http
@@ -16,10 +17,20 @@ class Source(ABC):
 
     def __init__(self, http: Http):
         self.http = http
+        self.truncated: list[str] = []  # sınıra dayanan, yani devamı olabilecek aramalar
+        self.warnings: list[str] = []
 
     @abstractmethod
     def search(self, term: str, since: date | None, until: date | None, limit: int) -> list[Dataset]:
         """`term` ile eşleşen, tarihi [since, until] aralığındaki veri setleri."""
+
+    def search_many(self, terms: list[str], since: date | None, until: date | None, limit: int) -> Iterator[Dataset]:
+        """Terimlerin herhangi biriyle eşleşenler. OR destekleyen kaynaklar tek sorguda birleştirir."""
+        for term in terms:
+            hits = self.search(term, since, until, limit)
+            if len(hits) >= limit:
+                self.truncated.append(term)
+            yield from hits
 
     def details(self, dataset: Dataset) -> Dataset:
         """Açıklaması eksik gelen kaynaklarda kaydı tamamlar."""

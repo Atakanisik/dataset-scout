@@ -7,7 +7,7 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from .models import Dataset, contains_term
+from .models import Dataset, contains_phrase, is_article
 
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
@@ -16,23 +16,47 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class Axis(Strict):
+    """Bir kategorinin alt bölünmesi, ör. "Modalite" → {BT: [...], MR: [...]}."""
+
+    name: str
+    values: dict[str, list[str]] = Field(min_length=1)
+
+    def classify(self, d: Dataset) -> list[str]:
+        """Önce başlığa bakar: açıklamada adı geçen her organ veri setinin konusu değildir."""
+        for text in (d.title, d.search_text):
+            if hits := [v for v, words in self.values.items() if _any(text, words)]:
+                return hits
+        return []
+
+
 class Category(Strict):
     name: str
     queries: list[str] = Field(min_length=1)
     keywords: list[str] = Field(min_length=1)
+    context: list[str] = []
     exclude: list[str] = []
+    axes: list[Axis] = []
 
     def matches(self, d: Dataset) -> bool:
         text = d.search_text
-        return any(contains_term(text, k) for k in self.keywords) and not any(
-            contains_term(text, k) for k in self.exclude
-        )
+        if is_article(d.title) or not _any(text, self.keywords) or _any(text, self.exclude):
+            return False
+        # Açıklaması olmayan kayıtta bağlam aranamaz; onu elemek yerine değerlendirmeye bırak.
+        return not self.context or len(d.description) < 60 or _any(text, self.context)
+
+    def classify(self, d: Dataset) -> dict[str, list[str]]:
+        return {axis.name: axis.classify(d) for axis in self.axes}
+
+
+def _any(text: str, phrases: list[str]) -> bool:
+    return any(contains_phrase(text, p) for p in phrases)
 
 
 class Scan(Strict):
     days: int = Field(14, ge=1)
     per_query_limit: int = Field(50, ge=1)
-    max_evaluate: int = Field(40, ge=1)
+    max_evaluate: int = Field(60, ge=1)
 
 
 class Ask(Strict):

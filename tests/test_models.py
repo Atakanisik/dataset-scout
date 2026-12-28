@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 from dataset_scout.config import Config, load, months_ago
 from dataset_scout.llm import is_verbatim
-from dataset_scout.models import Dataset, clean_text, contains_term, deduplicate, is_supplement, normalize_doi
+from dataset_scout.models import Dataset, clean_text, contains_phrase, contains_term, deduplicate, is_article, is_supplement, normalize_doi
 
 
 def ds(key="a:1", title="A long enough dataset title", **kw):
@@ -20,6 +20,12 @@ def test_term_matches_at_word_start_only():
     assert not contains_term("dicecgold", "ecg")
 
 
+def test_short_acronyms_match_whole_words_and_phrases_stay_together():
+    assert contains_phrase("Chest CT of 40 patients", "ct") and contains_phrase("CTs", "ct") and contains_phrase("PET/CT", "ct")
+    assert not contains_phrase("ctDNA levels", "ct") and not contains_phrase("spectral data", "ct")
+    assert contains_phrase("whole-slide images", "whole slide") and not contains_phrase("whole set of slides", "whole slide")
+
+
 @pytest.mark.parametrize("title", ["Data Sheet 1_Within-session.pdf", "Supplementary file 2_x", "Table_3.docx", "Additional file 1: foo"])
 def test_article_supplements_are_recognised(title):
     assert is_supplement(title)
@@ -28,6 +34,13 @@ def test_article_supplements_are_recognised(title):
 @pytest.mark.parametrize("title", ["Tabletop grasping EMG", "Image quality dataset", "Video-PSG: Neonatal Sleep Staging", "Presentation of ECG in athletes"])
 def test_real_datasets_are_not_supplements(title):
     assert not is_supplement(title)
+
+
+def test_articles_uploaded_as_datasets():
+    assert is_article("MODERN RADIOLOGICAL METHODS", ["849-852.pdf"])
+    assert is_article("Osteoporosis: a case report") and is_article("AI for chest CT: a scoping review")
+    assert not is_article("Knee CT", ["readme.pdf", "scans.zip"]) and not is_article("Knee CT", [])
+    assert not is_article("PMC-PaIR: image pairs from PubMed Central case reports")
 
 
 def test_deduplicate_by_doi_version_and_title():
@@ -68,3 +81,25 @@ def test_shipped_config_is_valid_and_typos_are_rejected(pytestconfig):
     raw = cfg.model_dump() | {"soruces": []}
     with pytest.raises(ValidationError):
         Config.model_validate(raw)
+
+
+@pytest.mark.parametrize(
+    ("title", "category", "expected"),
+    [
+        ("Chest X-ray images of patients with pneumonia", "radyoloji", {"Modalite": ["Röntgen"], "Vücut bölgesi": ["Göğüs ve akciğer"]}),
+        ("Knee MRI in osteoarthritis patients", "radyoloji", {"Modalite": ["MR"], "Vücut bölgesi": ["Kol, bacak ve eklemler"]}),
+        ("Whole-body FDG PET/CT of lymphoma patients", "radyoloji", {"Modalite": ["BT", "Nükleer tıp"], "Vücut bölgesi": ["Tüm vücut"]}),
+        ("Mammography screening dataset, patient level", "radyoloji", {"Modalite": ["Mamografi"], "Vücut bölgesi": ["Meme"]}),
+        ("H&E whole-slide images of colorectal cancer", "patoloji", {"Doku tipi": ["Kolon ve rektum"]}),
+        ("Retinal fundus images for diabetic retinopathy", "diger-goruntu", {}),
+    ],
+)
+def test_shipped_image_categories(pytestconfig, title, category, expected):
+    c = load(pytestconfig.rootpath / "config.yaml").categories[category]
+    d = ds(title=title)
+    assert c.matches(d) and c.classify(d) == expected
+
+
+@pytest.mark.parametrize("text", ["Ultrasound song production in a new cricket species recorded in the forest", "3D MRI measurements of a turbulent jet in crossflow, water channel experiment"])
+def test_non_medical_imaging_is_filtered(pytestconfig, text):
+    assert not load(pytestconfig.rootpath / "config.yaml").categories["radyoloji"].matches(ds(title="Dataset", description=text))

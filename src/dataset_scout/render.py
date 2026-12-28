@@ -5,10 +5,10 @@ from __future__ import annotations
 import re
 from datetime import date
 
-from .config import Config
+from .config import Category, Config
 from .models import Dataset
 from .research import Report, Session, _texts, cited_refs
-from .triage import Evaluation
+from .scan import ScanResult
 
 KARAR = {"degerli": "Çalışmaya değer", "izle": "İzlemeye değer", "ele": "Elenenler"}
 
@@ -46,50 +46,89 @@ def meta(d: Dataset) -> str:
 def problems_section(problems: dict[str, str]) -> list[str]:
     if not problems:
         return []
-    return ["## Taranamayan kaynaklar", "", "Bu kaynaklarda sonuçlar eksik olabilir:", ""] + [
+    return ["## Eksik taranan kaynaklar", "", "Bu kaynaklarda gözden kaçan veri setleri olabilir:", ""] + [
         f"- `{name}`: {safe(why)}" for name, why in problems.items()
     ] + [""]
 
 
-def daily(
-    cfg: Config, today: date, found: list[tuple[Dataset, list[str]]], evaluations: dict[str, Evaluation], problems: dict[str, str], used_model: bool
-) -> str:
-    lines = [f"# Yeni veri setleri: {today.isoformat()}", ""]
-    counts = ", ".join(f"{c.name}: {sum(k in cats for _, cats in found)}" for k, c in cfg.categories.items())
-    lines += [f"{len(found)} yeni veri seti bulundu ({counts}).", ""]
+MISSING = "belirtilmemiş"
 
-    def names(cats: list[str]) -> str:
-        return ", ".join(cfg.categories[c].name for c in cats)
 
-    for karar in ("degerli", "izle"):
-        group = [(d, cats, evaluations[d.key]) for d, cats in found if d.key in evaluations and evaluations[d.key].karar == karar]
-        if not group:
-            continue
-        lines += [f"## {KARAR[karar]} ({len(group)})", ""]
-        for d, cats, e in sorted(group, key=lambda x: -x[2].puan):
-            lines += [f"### {link(d)}", "", f"**{names(cats)}** · {meta(d)}", "", safe(e.icerik), ""]
-            lines += [
-                f"**Puan {e.puan}/12** (dokümantasyon {e.dokumantasyon}, etiket kalitesi {e.etiket_kalitesi}, ölçek {e.olcek}, özgünlük {e.ozgunluk}). {safe(e.gerekce)}",
-                "",
-            ]
-            if e.calisma_fikri:
-                lines += [f"**Çalışma fikri:** {safe(e.calisma_fikri)}", ""]
-            lines += [f"- Dikkat: {safe(u)}" for u in e.uyarilar] + ([""] if e.uyarilar else [])
-            if e.alinti:
-                lines += [f"> {safe(e.alinti)}", ""]
+def branch(axis_name: str, values: list[str]) -> str:
+    """Bir veri setinin eksendeki tek yeri: PET/BT gibi birden çok değer taşıyanlar kendi başlığında toplanır."""
+    if not values:
+        return f"{axis_name} {MISSING}"
+    return values[0] if len(values) == 1 else f"Birden çok {axis_name.lower()}"
 
-    rejected = [(d, evaluations[d.key]) for d, _ in found if d.key in evaluations and evaluations[d.key].karar == "ele"]
-    if rejected:
-        lines += ["<details>", f"<summary>{KARAR['ele']} ({len(rejected)})</summary>", ""]
-        lines += [f"- {link(d)}: {safe(e.gerekce)}" for d, e in rejected] + ["", "</details>", ""]
 
-    rest = [(d, cats) for d, cats in found if d.key not in evaluations]
-    if rest:
-        title = "Sırada bekleyenler" if used_model else "Bulunanlar"
-        why = "Günlük sınır aşıldığı veya model bu kayıtları atladığı için sonraki çalıştırmaya kaldı." if used_model else "Model kullanılmadan listelendi; kalite değerlendirmesi yapılmadı."
-        lines += [f"## {title} ({len(rest)})", "", why, ""]
-        lines += [f"- {link(d)} · {names(cats)} · {meta(d)}" for d, cats in rest] + [""]
-    lines += problems_section(problems)
+def tree(category: Category, items: list[Dataset], labels: dict[str, dict[str, list[str]]], entry, level: int = 3, depth: int = 0) -> list[str]:
+    """Kategoriyi eksenlerine göre iç içe başlıklara böler (Radyoloji → BT → Göğüs)."""
+    if depth == len(category.axes):
+        return [line for d in items for line in entry(d)] + [""]
+    axis = category.axes[depth]
+    groups: dict[str, list[Dataset]] = {}
+    for d in items:
+        groups.setdefault(branch(axis.name, labels.get(d.key, {}).get(axis.name, [])), []).append(d)
+    order = [*axis.values, f"Birden çok {axis.name.lower()}", f"{axis.name} {MISSING}"]
+    lines = []
+    for name in sorted(groups, key=order.index):
+        lines += [f"{'#' * level} {name} ({len(groups[name])})", ""]
+        lines += tree(category, groups[name], labels, entry, level + 1, depth + 1)
+    return lines
+
+
+def daily(cfg: Config, today: date, result: ScanResult, used_model: bool) -> str:
+    found, evaluations, labels = result.found, result.evaluations, result.labels
+    lines = [f"# Yeni veri setleri: {today.isoformat()}", "", f"{len(found)} yeni veri seti bulundu.", ""]
+    by_karar = {k: sorted((d for d, _ in found if d.key in evaluations and evaluations[d.key].karar == k), key=lambda d: -evaluations[d.key].puan) for k in KARAR}
+    if used_model:
+        lines += [f"## {KARAR['degerli']} ({len(by_karar['degerli'])})", ""]
+        lines += [f"- **{evaluations[d.key].puan}/12** {link(d)}" for d in by_karar["degerli"]] or ["Bugün bu düzeyde bir veri seti çıkmadı."]
+        lines.append("")
+    else:
+        lines += ["Model kullanılmadan listelendi; kalite değerlendirmesi yapılmadı, alt başlıklar anahtar kelimeye göre.", ""]
+
+    cats = dict((d.key, c) for d, c in found)
+
+    def extras(d: Dataset) -> str:
+        """Ayrıntısı başlıkta görünmeyen bilgiler: çoklu etiketler ve diğer kategoriler."""
+        parts = [f"{axis}: {', '.join(v)}" for axis, v in labels.get(d.key, {}).items() if len(v) > 1]
+        if others := cats[d.key][1:]:
+            parts.append("ayrıca: " + ", ".join(cfg.categories[c].name for c in others))
+        return "".join(f" · {p}" for p in parts)
+
+    def full(d: Dataset) -> list[str]:
+        e = evaluations[d.key]
+        out = [f"**{link(d)}**", "", f"{meta(d)}{extras(d)}", "", safe(e.icerik), ""]
+        out += [
+            f"**{KARAR[e.karar]}, {e.puan}/12** (dokümantasyon {e.dokumantasyon}, etiket kalitesi {e.etiket_kalitesi}, "
+            f"ölçek {e.olcek}, özgünlük {e.ozgunluk}). {safe(e.gerekce)}",
+            "",
+        ]
+        if e.calisma_fikri:
+            out += [f"**Çalışma fikri:** {safe(e.calisma_fikri)}", ""]
+        out += [f"- Dikkat: {safe(u)}" for u in e.uyarilar] + ([""] if e.uyarilar else [])
+        if e.alinti:
+            out += [f"> {safe(e.alinti)}", ""]
+        return out
+
+    def short(d: Dataset) -> list[str]:
+        return [f"- {link(d)} · {meta(d)}{extras(d)}"]
+
+    shown = by_karar["degerli"] + by_karar["izle"] if used_model else [d for d, _ in found]
+    for key, category in cfg.categories.items():
+        items = [d for d in shown if cats[d.key][0] == key]
+        if items:
+            lines += [f"## {category.name} ({len(items)})", ""] + tree(category, items, labels, full if used_model else short)
+
+    if by_karar["ele"]:
+        lines += ["<details>", f"<summary>{KARAR['ele']} ({len(by_karar['ele'])})</summary>", ""]
+        lines += [f"- {link(d)}: {safe(evaluations[d.key].gerekce)}" for d in by_karar["ele"]] + ["", "</details>", ""]
+    if used_model and (rest := [d for d, _ in found if d.key not in evaluations]):
+        lines += ["<details>", f"<summary>Sırada bekleyenler ({len(rest)})</summary>", ""]
+        lines += ["Günlük sınır aşıldığı veya model bu kayıtları atladığı için sonraki çalıştırmaya kaldı.", ""]
+        lines += [f"- {link(d)} · {cfg.categories[cats[d.key][0]].name}" for d in rest] + ["", "</details>", ""]
+    lines += problems_section(result.problems)
     if evaluations:
         lines += ["---", "", "Değerlendirmeler yalnızca kaynakta yayımlanan açıklamaya dayanır; veri dosyaları açılıp incelenmedi.", ""]
     return "\n".join(lines)

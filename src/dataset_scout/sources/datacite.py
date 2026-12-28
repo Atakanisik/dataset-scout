@@ -10,22 +10,38 @@ class DataCite(Source):
     name = "datacite"
     URL = "https://api.datacite.org/dois"
     # Ayrı bağlayıcısı olan depolar burada tekrar gelmesin.
-    COVERED = ("10.5281/", "10.17632/", "10.6084/", "10.13026/", "10.18112/")
+    COVERED = ("10.5281", "10.17632", "10.6084", "10.13026", "10.18112")
 
     def search(self, term, since, until, limit):
-        q = f'(titles.title:"{term}" OR descriptions.description:"{term}" OR subjects.subject:"{term}")'
+        return list(self.search_many([term], since, until, limit))
+
+    def search_many(self, terms, since, until, limit):
+        any_term = "(" + " OR ".join(f'"{t}"' for t in terms) + ")"
+        q = f"(titles.title:{any_term} OR descriptions.description:{any_term} OR subjects.subject:{any_term})"
+        q += f" AND NOT prefix:({' OR '.join(self.COVERED)})"
         if since or until:
             q += f" AND registered:[{since or '*'} TO {until or '*'}]"
-        data = self.http.get_json(
-            self.URL, query=q, **{"resource-type-id": "dataset", "page[size]": min(limit * 3, 300), "sort": "-created"}
-        )
-        return [d for d in map(self._convert, data["data"]) if d][:limit]
+        budget = min(limit * len(terms), 1000)
+        params = {"query": q, "resource-type-id": "dataset", "page[size]": budget, "sort": "-created", "disable-facets": "true"}
+        # DataCite yük altındayken hata vermeden eksik sonuç döndürebiliyor; bildirdiği toplamla karşılaştır.
+        rows, total = [], 0
+        for _ in range(2):
+            data = self.http.get_json(self.URL, **params)
+            if len(data["data"]) >= len(rows):
+                rows, total = data["data"], data["meta"]["total"]
+            if len(rows) >= min(total, budget):
+                break
+        else:
+            self.warnings.append(f"{min(total, budget)} kayıttan yalnızca {len(rows)} tanesi alınabildi")
+        if total > budget:
+            self.truncated.append(", ".join(terms))
+        yield from filter(None, map(self._convert, rows))
 
     def _convert(self, row: dict) -> Dataset | None:
         a = row["attributes"]
         doi, published = normalize_doi(a.get("doi")), parse_date(a.get("registered") or a.get("created"))
         title = clean_text(next((t.get("title") for t in a.get("titles") or []), ""))
-        if not doi or not published or not title or doi.startswith(self.COVERED) or is_supplement(title):
+        if not doi or not published or not title or doi.split("/")[0] in self.COVERED or is_supplement(title):
             return None
         publisher = a.get("publisher")
         return Dataset(

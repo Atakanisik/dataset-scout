@@ -16,6 +16,8 @@ class SearchResult:
     datasets: list[Dataset]
     # kaynak -> neden sonuç alınamadığı. Rapora yazılır; eksik tarama gizlenmez.
     problems: dict[str, str] = field(default_factory=dict)
+    # (kaynak, terim): sonuç sınırına dayanan, yani devamı olabilecek aramalar
+    truncated: list[tuple[str, str]] = field(default_factory=list)
 
 
 class Catalog:
@@ -34,9 +36,10 @@ class Catalog:
             if source.name in self.down:
                 return found, self.down[source.name]
             try:
-                for term in terms:
-                    found += source.search(term, since, until, limit)
-                return found, None
+                source.truncated, source.warnings = [], []
+                for d in source.search_many(terms, since, until, limit):
+                    found.append(d)  # sonraki sayfada hata çıkarsa bulunanlar elde kalsın
+                return found, "; ".join(source.warnings) or None
             except SourceUnavailable as e:
                 return found, str(e)
             except Exception as e:  # bir kaynağın bozulması diğerlerini durdurmamalı
@@ -52,7 +55,7 @@ class Catalog:
         merged = deduplicate([d for found, _ in results for d in found])
         for i, d in enumerate(merged):
             merged[i] = self.seen.setdefault(d.key, d)
-        return SearchResult(merged, problems)
+        return SearchResult(merged, problems, [(s.name, t) for s in chosen for t in s.truncated])
 
     def details(self, key: str) -> Dataset:
         d = self.seen[key]

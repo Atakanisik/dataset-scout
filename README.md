@@ -18,7 +18,7 @@ Raporda şunlar olur:
 - Çalışma önerileri: araştırma sorusu, hipotez, yöntem, doğrulama planı, literatürdeki yeri, riskler
 - Kaynakça ve taramanın sınırları
 
-**Her gün kendiliğinden tarar:** GitHub Actions, `config.yaml` içindeki kategorilerde yeni çıkan veri setlerini bulur, 12 puan üzerinden değerlendirir ve sonucu bir GitHub issue'su olarak açar. Depoyu izliyorsan (Watch) bildirimi GitHub'dan alırsın.
+**Her gün kendiliğinden tarar:** GitHub Actions, `config.yaml` içindeki kategorilerde yeni çıkan veri setlerini bulur, 12 puan üzerinden değerlendirir, kategorilere göre düzenler ve sonucu bir GitHub issue'su olarak açar. Depoyu izliyorsan (Watch) bildirimi GitHub'dan alırsın.
 
 ## Yanlış bilgiye karşı önlemler
 
@@ -66,6 +66,19 @@ Kaggle için `KAGGLE_API_TOKEN` (ya da `KAGGLE_USERNAME` ve `KAGGLE_KEY`) tanım
 
 Tarama her gün 07:17'de (Türkiye) başlar; saati `.github/workflows/daily.yml` içinden değiştirebilirsin. API anahtarı eklemezsen veri setleri değerlendirilmeden listelenir.
 
+## Kategoriler
+
+| Kategori | Alt bölünme |
+|---|---|
+| EMG ve hareket, EKG ve kalp, EEG ve beyin, giyilebilir sensör ve PPG | yok |
+| Radyoloji | Modalite (röntgen, BT, MR, ultrason, mamografi, nükleer tıp) → vücut bölgesi |
+| Patoloji | Doku tipi |
+| Diğer tıbbi görüntüler (göz dibi, OCT, dermoskopi, endoskopi...) | yok, toplu liste |
+
+Günlük rapor bu ağaca göre başlıklara ayrılır. PET/BT gibi birden çok modalite içeren setler "Birden çok modalite" altında toplanır. Sınıflamayı model yapar; `--no-llm` ile çalıştırıldığında anahtar kelimeye göre kabaca yapılır.
+
+"Veri seti" diye yüklenmiş PDF makaleler, derlemeler, olgu sunumları ve tıbbi olmayan görüntüler (fosil BT'si, malzeme analizi) baştan elenir. Mikro-BT de bu yüzden radyolojiye girmez.
+
 ## Kendi alanına uyarlama
 
 `config.yaml` dosyasında kategori ekle veya değiştir:
@@ -76,12 +89,22 @@ categories:
     name: Solunum sesleri
     queries: ["lung sound", "respiratory sound"]          # kaynaklara gönderilen aramalar
     keywords: ["lung sound", "respiratory sound", "wheez"] # sonuçta geçmesi gereken ifadeler
+    context: ["patient", "clinical"]                      # isteğe bağlı: bunlardan biri de geçmeli
     exclude: ["canine"]                                   # geçerse sonuç atılır
+    axes:                                                 # isteğe bağlı: raporda alt başlıklar
+      - name: Hastalık
+        values:
+          Astım: ["asthma"]
+          KOAH: ["copd"]
 ```
+
+Bir veri seti birden çok kategoriye uyarsa listede önce gelenin altında gösterilir, diğerleri yanında yazar.
 
 ## Maliyet
 
-API kullanımı token başına ücretlidir ve anahtarın sahibinden alınır. Her çalıştırma sonunda kullanılan token sayısı yazılır. Sınırlar `config.yaml` içinde: `scan.max_evaluate` günde kaç veri setinin değerlendirileceğini, `ask.max_steps` agent'ın en fazla kaç adım atacağını belirler. Sınırı aşan veri setleri kaybolmaz, ertesi güne kalır.
+API kullanımı token başına ücretlidir ve anahtarın sahibinden alınır. Her çalıştırma sonunda kullanılan token sayısı yazılır. Sınırlar `config.yaml` içinde: `scan.max_evaluate` günde kaç veri setinin değerlendirileceğini, `ask.max_steps` agent'ın en fazla kaç adım atacağını belirler. Sınırı aşan veri setleri kaybolmaz, ertesi güne kalır. Hazır kategorilerle günde ortalama 40 kadar yeni kayıt çıkıyor (Aralık 2026 ölçümü, Kaggle hariç).
+
+İlk tarama yalnızca son 3 güne bakar, sonraki günlerde pencere `scan.days` kadar genişler. Daha eski veri setleri için `scout ask` kullan.
 
 Varsayılan model (Claude Opus 5.6) istekleri 30 gün saklar. Gizli araştırma fikirlerini hedef olarak yazarken bunu hesaba kat.
 

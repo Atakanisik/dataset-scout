@@ -15,7 +15,7 @@ BATCH = 8
 MAX_DESCRIPTION = 5000
 
 SYSTEM = f"""\
-Biyomedikal sinyal işleme ve veri bilimi alanında deneyimli bir araştırmacısın. Bir araştırma grubu için yeni \
+Biyomedikal sinyal işleme ve tıbbi görüntü analizi alanında deneyimli bir araştırmacısın. Bir araştırma grubu için yeni \
 yayımlanan açık veri setlerini eliyorsun: hangisi zaman ayırmaya değer, hangisi değmez?
 
 Her veri setini dört ölçütte 0-3 arası puanla:
@@ -23,6 +23,10 @@ Her veri setini dört ölçütte 0-3 arası puanla:
 - etiket_kalitesi: referans ölçüm / uzman etiketi / klinik tanı var mı, nasıl elde edilmiş?
 - olcek: katılımcı ve kayıt sayısı, amacına göre yeterli mi? Kayıt sayısı değil bağımsız denek sayısı önemlidir.
 - ozgunluk: birincil (yeni toplanmış) veri mi; aynı boşluğu dolduran başka açık veri azsa daha değerli.
+Görüntü veri setlerinde ayrıca bak: hasta sayısı görüntü/kesit/parça (patch) sayısından ayrı verilmiş mi; \
+etiket kimden geliyor (rapordan otomatik mi, tek okuyucu mu, uzman uzlaşısı mı, patolojiyle doğrulanmış mı); kaç \
+merkez, cihaz veya tarayıcı var; ham format mı (DICOM, NIfTI, WSI) yoksa sıkıştırılmış JPEG/PNG mi; hazır eğitim/test \
+ayrımı hasta düzeyinde mi; patolojide boyama ve büyütme belirtilmiş mi.
 Bilgi yoksa o ölçüte 0 ver ve gerekçede "belirtilmemiş" de.
 
 Karar:
@@ -30,11 +34,16 @@ Karar:
 - "izle": umut verici ama kritik bilgi eksik veya erişim kısıtlı.
 - "ele": bilinen bir veri setinin yeniden yüklenmesi veya türevi, sentetik/oyuncak veri, belgesiz yükleme, \
 yalnızca makale eki ya da kategoriyle ilgisiz.
-Seçici ol: çoğu günlük yükleme "ele" olmalı. Yeniden yükleme (ör. MIT-BIH veya PTB-XL kopyası) şüphesini uyarılara yaz.
+Seçici ol: çoğu günlük yükleme "ele" olmalı. Yeniden yükleme (ör. MIT-BIH, PTB-XL, BraTS, LIDC-IDRI, TCGA veya Kaggle derlemesi kopyası) şüphesini uyarılara yaz.
 
 {EVIDENCE_RULES}
 
 Türkçe, kısa ve somut yaz. "Büyük potansiyel taşıyor" gibi içi boş cümle kurma."""
+
+
+class Label(BaseModel):
+    eksen: str
+    degerler: list[str]
 
 
 class Evaluation(BaseModel):
@@ -52,6 +61,14 @@ class Evaluation(BaseModel):
     uyarilar: list[str] = Field(description="Sızıntı, yeniden yükleme, küçük örneklem, lisans, etik gibi sorunlar")
     alinti: str = Field(description="Kararı en çok destekleyen cümlenin kayıttan birebir kopyası; açıklama yoksa boş")
 
+    siniflama: list[Label] = Field(
+        description="Kaydın kategorisinde eksen tanımlıysa her eksen için, verilen değerlerden uyanlar. Eksen yoksa boş liste."
+    )
+
+    @property
+    def labels(self) -> dict[str, list[str]]:
+        return {x.eksen: x.degerler for x in self.siniflama}
+
     @property
     def puan(self) -> int:
         return self.dokumantasyon + self.etiket_kalitesi + self.olcek + self.ozgunluk
@@ -61,19 +78,23 @@ class Batch(BaseModel):
     degerlendirmeler: list[Evaluation]
 
 
-def evaluate(client, cfg: Config, datasets: list[Dataset], usage: Usage) -> dict[str, Evaluation]:
+def evaluate(client, cfg: Config, datasets: list[Dataset], categories: dict[str, list[str]], usage: Usage) -> dict[str, Evaluation]:
     out: dict[str, Evaluation] = {}
     for start in range(0, len(datasets), BATCH):
         chunk = datasets[start : start + BATCH]
         for _ in range(2):  # atlanan kayıt olursa yalnızca onlar için bir kez daha sorulur
             missing = [d for d in chunk if d.key not in out]
             if missing:
-                out |= _evaluate_batch(client, cfg, missing, usage)
+                out |= _evaluate_batch(client, cfg, missing, categories, usage)
     return out
 
 
-def _evaluate_batch(client, cfg: Config, chunk: list[Dataset], usage: Usage) -> dict[str, Evaluation]:
-    records = json.dumps([d.as_dict(MAX_DESCRIPTION) for d in chunk], ensure_ascii=False, indent=1)
+def _evaluate_batch(client, cfg: Config, chunk: list[Dataset], categories: dict[str, list[str]], usage: Usage) -> dict[str, Evaluation]:
+    first = {d.key: cfg.categories[categories[d.key][0]] for d in chunk}
+    records = json.dumps(
+        [d.as_dict(MAX_DESCRIPTION) | {"kategori": first[d.key].name} for d in chunk], ensure_ascii=False, indent=1
+    )
+    axes = {c.name: {a.name: list(a.values) for a in c.axes} for c in first.values() if c.axes}
     try:
         response = client.beta.messages.parse(
             model=cfg.model.triage,
@@ -85,7 +106,11 @@ def _evaluate_batch(client, cfg: Config, chunk: list[Dataset], usage: Usage) -> 
                 {
                     "role": "user",
                     "content": f"<kayitlar>\n{records}\n</kayitlar>\n\n"
-                    "Her kayıt için bir değerlendirme üret; key alanını aynen kopyala.",
+                    f"<eksenler>\n{json.dumps(axes, ensure_ascii=False)}\n</eksenler>\n\n"
+                    "Her kayıt için bir değerlendirme üret; key alanını aynen kopyala. siniflama alanında yalnızca o "
+                    "kaydın kategorisindeki eksen ve değer adlarını aynen kullan. Veri setinin gerçekten içerdiği "
+                    "görüntülere göre sınıfla, açıklamada sözü geçen her organ veya yönteme göre değil; "
+                    "hiçbiri uymuyorsa değerleri boş bırak.",
                 }
             ],
             **FALLBACK,
@@ -105,5 +130,11 @@ def _evaluate_batch(client, cfg: Config, chunk: list[Dataset], usage: Usage) -> 
         if ev.alinti and not is_verbatim(ev.alinti, f"{d.title} {d.description}"):
             ev.alinti = ""
             ev.uyarilar.append("Modelin gösterdiği alıntı kayıtta bulunamadı ve çıkarıldı; bu değerlendirmeyi kaynaktan doğrulayın.")
+        allowed = {a.name: a.values for a in first[ev.key].axes}
+        ev.siniflama = [
+            Label(eksen=x.eksen, degerler=[v for v in dict.fromkeys(x.degerler) if v in allowed[x.eksen]])
+            for x in ev.siniflama
+            if x.eksen in allowed
+        ]
         out[ev.key] = ev
     return out

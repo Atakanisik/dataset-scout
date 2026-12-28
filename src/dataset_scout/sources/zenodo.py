@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ..models import Dataset, clean_text, is_supplement, normalize_doi, parse_date
+from ..models import Dataset, clean_text, is_article, is_supplement, normalize_doi, parse_date
 from .base import Source
 
 
@@ -8,30 +8,37 @@ class Zenodo(Source):
     name = "zenodo"
     URL = "https://zenodo.org/api/records"
 
+    PAGE = 25  # anonim erişimde izin verilen en büyük sayfa
+    MAX_PAGES = 24
+
     def search(self, term, since, until, limit):
+        return list(self.search_many([term], since, until, limit))
+
+    def search_many(self, terms, since, until, limit):
         # Tarih olarak kaydın Zenodo'ya girişi (created) kullanılır: publication_date'i yükleyen kişi elle yazar.
-        q = f'"{term}"'
+        q = "(" + " OR ".join(f'"{t}"' for t in terms) + ")"
         if since or until:
             q += f" AND created:[{since or '*'} TO {until or '*'}]"
-        out: list[Dataset] = []
-        page = 1
-        while len(out) < limit:
-            # Anonim erişimde sayfa boyutu en fazla 25.
-            data = self.http.get_json(self.URL, q=q, type="dataset", sort="bestmatch", size=25, page=page)
-            hits = data["hits"]["hits"]
-            out += [d for d in map(self._convert, hits) if d]
-            if len(hits) < 25 or page >= 8:
-                break
-            page += 1
-        return out[:limit]
+        budget, count = limit * len(terms), 0
+        for page in range(1, self.MAX_PAGES + 1):
+            hits = self.http.get_json(self.URL, q=q, type="dataset", sort="bestmatch", size=self.PAGE, page=page)["hits"]["hits"]
+            for d in filter(None, map(self._convert, hits)):
+                yield d
+                count += 1
+                if count >= budget:
+                    self.truncated.append(", ".join(terms))
+                    return
+            if len(hits) < self.PAGE:
+                return
+        self.truncated.append(", ".join(terms))
 
     def _convert(self, r: dict) -> Dataset | None:
         m = r["metadata"]
         created = parse_date(r.get("created"))
-        if not created or is_supplement(m["title"]):
+        files = r.get("files") or []
+        if not created or is_supplement(m["title"]) or is_article(m["title"], [f.get("key") or "" for f in files]):
             return None
         relations = (m.get("relations") or {}).get("version") or [{}]
-        files = r.get("files") or []
         return Dataset(
             source=self.name,
             id=str(r["conceptrecid"]) if r.get("conceptrecid") else str(r["id"]),

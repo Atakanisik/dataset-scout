@@ -19,9 +19,9 @@ ABSTRACT = "We recorded 12-lead ECG from 40 healthy adults at 500 Hz."
 def rows():
     base = {"version": "1.0.0", "is_latest_version": True, "resource_type": "Database", "access_policy": "Open"}
     return [
-        base | {"slug": "fresh", "title": "Fresh ECG", "abstract": ABSTRACT, "publish_date": "2026-12-20"},
+        base | {"slug": "fresh", "title": "Fresh ECG", "abstract": ABSTRACT, "publish_date": "2026-12-26"},
         base | {"slug": "classic", "title": "Classic ECG", "abstract": "Old ECG recordings.", "publish_date": "2001-01-01"},
-        base | {"slug": "dog", "title": "Canine ECG", "abstract": "x", "publish_date": "2026-12-21"},
+        base | {"slug": "dog", "title": "Canine ECG", "abstract": "x", "publish_date": "2026-12-27"},
     ]
 
 
@@ -39,10 +39,11 @@ def catalog(fake_http):
     return Catalog(build(["physionet"], fake_http(respond)))
 
 
-def evaluation(key, quote=ABSTRACT, karar="degerli"):
+def evaluation(key, quote=ABSTRACT, karar="degerli", siniflama=None):
     return {
         "key": key, "dokumantasyon": 2, "etiket_kalitesi": 1, "olcek": 1, "ozgunluk": 2, "karar": karar, "icerik": "40 kişi.",
         "gerekce": "Belgeli.", "calisma_fikri": "Soru?", "uyarilar": [], "alinti": quote,
+        "siniflama": siniflama or [],
     }
 
 
@@ -51,7 +52,7 @@ def as_text(*evaluations):
 
 
 def scan(cfg, catalog, tmp_path):
-    return collect(cfg, catalog, SeenStore(tmp_path / "seen.json"), TODAY, 14, ["ekg"], lambda m: None)
+    return collect(cfg, catalog, SeenStore(tmp_path / "seen.json"), date(2026, 12, 14), ["ekg"], lambda m: None)
 
 
 def test_scan_finds_only_new_matching_and_remembers(cfg, catalog, tmp_path):
@@ -61,13 +62,22 @@ def test_scan_finds_only_new_matching_and_remembers(cfg, catalog, tmp_path):
     assert scan(cfg, catalog, tmp_path).found == []
 
 
+def test_first_run_starts_with_fresh_records_then_window_grows(tmp_path):
+    store = SeenStore(tmp_path / "seen.json")
+    assert store.window(TODAY, 14) == date(2026, 12, 25)
+    store.add([], TODAY)
+    again = SeenStore(tmp_path / "seen.json")
+    assert again.window(date(2026, 12, 31), 14) == date(2026, 12, 25)
+    assert again.window(date(2027, 2, 1), 14) == date(2027, 1, 18)
+
+
 def test_triage_asks_again_for_skipped_records(cfg, catalog, tmp_path, fake_claude):
     result = scan(cfg, catalog, tmp_path)
     client, requests = fake_claude([as_text(), as_text(evaluation("physionet:fresh"), evaluation("physionet:uydurma"))])
     assess(client, cfg, catalog, result, Usage(), lambda m: None)
     assert list(result.evaluations) == ["physionet:fresh"] and len(requests) == 2
-    text = render.daily(cfg, TODAY, result.found, result.evaluations, {}, True)
-    assert "Çalışmaya değer (1)" in text and "Puan 6/12" in text and "https://physionet.org/content/fresh/1.0.0/" in text
+    text = render.daily(cfg, TODAY, result, True)
+    assert "Çalışmaya değer (1)" in text and "6/12" in text and "https://physionet.org/content/fresh/1.0.0/" in text
 
 
 def test_triage_removes_invented_quote(cfg, catalog, tmp_path, fake_claude):
@@ -85,6 +95,58 @@ def test_triage_failure_is_reported(cfg, catalog, tmp_path, fake_claude):
     assert result.model_error and not result.evaluations
 
 
+AXES = [
+    {"name": "Modalite", "values": {"BT": ["ct"], "MR": ["mri"]}},
+    {"name": "Bölge", "values": {"Beyin": ["brain"], "Akciğer": ["lung"]}},
+]
+
+
+@pytest.fixture
+def imaging():
+    from dataset_scout.config import Config
+
+    raw = {"categories": {"r": {"name": "Radyoloji", "queries": ["CT"], "keywords": ["ct", "mri", "scan"], "axes": AXES}}, "sources": ["physionet"]}
+    return Config.model_validate(raw)
+
+
+def image_scan(cfg, *titles):
+    found = [(Dataset("physionet", str(i), t, "u", TODAY, description=ABSTRACT), ["r"]) for i, t in enumerate(titles)]
+    return ScanResult(found, {}, labels={d.key: cfg.categories["r"].classify(d) for d, _ in found})
+
+
+def headings(text):
+    return [line for line in text.splitlines() if line.startswith("#")][1:]
+
+
+def test_images_are_nested_by_modality_then_region(imaging):
+    result = image_scan(imaging, "Lung CT", "Brain MRI", "Brain CT and MRI", "Lung CT two", "CT set", "Some scan")
+    assert headings(render.daily(imaging, TODAY, result, False)) == [
+        "## Radyoloji (6)",
+        "### BT (3)", "#### Akciğer (2)", "#### Bölge belirtilmemiş (1)",
+        "### MR (1)", "#### Beyin (1)",
+        "### Birden çok modalite (1)", "#### Beyin (1)",
+        "### Modalite belirtilmemiş (1)", "#### Bölge belirtilmemiş (1)",
+    ]
+
+
+def test_model_labels_override_keywords_but_cannot_invent_groups(imaging, catalog, fake_claude):
+    result = image_scan(imaging, "Lung CT")
+    catalog.seen = {d.key: d for d, _ in result.found}
+    labels = [
+        {"eksen": "Modalite", "degerler": ["MR", "Hologram"]}, {"eksen": "Bölge", "degerler": []}, {"eksen": "Renk", "degerler": ["Mavi"]},
+    ]
+    client, requests = fake_claude([as_text(evaluation("physionet:0", siniflama=labels))])
+    assess(client, imaging, catalog, result, Usage(), lambda m: None)
+    assert result.labels["physionet:0"] == {"Modalite": ["MR"], "Bölge": ["Akciğer"]}
+    assert "Akciğer" in requests[0]["messages"][0]["content"]
+    assert "### MR (1)" in render.daily(imaging, TODAY, result, True)
+
+
+def test_hitting_the_result_limit_is_reported(cfg, catalog, tmp_path):
+    cfg.scan.per_query_limit = 1
+    assert "sınırına" in scan(cfg, catalog, tmp_path).problems["physionet"]
+
+
 def test_overflow_waits_for_next_run(cfg, catalog, tmp_path, fake_claude, monkeypatch, fake_http):
     cfg.scan.max_evaluate = 1
     a = Dataset("physionet", "a", "ECG a", "u", date(2026, 12, 15), description=ABSTRACT)
@@ -94,7 +156,7 @@ def test_overflow_waits_for_next_run(cfg, catalog, tmp_path, fake_claude, monkey
     client, _ = fake_claude([as_text(evaluation("physionet:a"))])
     assess(client, cfg, catalog, result, Usage(), lambda m: None)
     assert list(result.evaluations) == ["physionet:a"]
-    assert "Sırada bekleyenler (1)" in render.daily(cfg, TODAY, result.found, result.evaluations, {}, True)
+    assert "Sırada bekleyenler (1)" in render.daily(cfg, TODAY, result, True)
 
 
 def call(name, **args):

@@ -106,10 +106,22 @@ def base_doi(doi: str) -> str:
     return re.sub(r"([./]v\d+(\.\d+)*|(?<=dandi\.\d{6})/\d+\.\d+\.\d+)$", "", doi)
 
 
+def _pattern(phrase: str) -> str:
+    """Kelime başından eşler ("radiograph" → "radiographs"). "CT", "EMG" gibi 3 harfe kadar olan ifadeler
+    tam kelime sayılır, yoksa "ct" "ctDNA"yı da bulurdu."""
+    words = r"[\s_-]+".join(re.escape(w) for w in phrase.lower().split())
+    return rf"(?<![a-z0-9]){words}" + (r"s?(?![a-z0-9])" if len(phrase) <= 3 else "")
+
+
 def contains_term(text: str, term: str) -> bool:
-    """Terimin her kelimesi, metinde bir kelimenin başında geçiyor mu ("emg" "semg"yi bulmaz)."""
+    """Arama için: terimin her kelimesi metinde geçiyor mu? Yan yana olmaları gerekmez."""
     text = text.lower()
-    return all(re.search(rf"(?<![a-z0-9]){re.escape(w)}", text) for w in term.lower().split())
+    return all(re.search(_pattern(w), text) for w in term.split())
+
+
+def contains_phrase(text: str, phrase: str) -> bool:
+    """Süzme ve sınıflama için: ifade metinde aynen, yan yana geçiyor mu?"""
+    return bool(re.search(_pattern(phrase), text.lower()))
 
 
 # Figshare ve Zenodo'ya otomatik yüklenen makale ekleri: tek başına veri seti değiller.
@@ -122,6 +134,17 @@ _SUPPLEMENT = re.compile(
 
 def is_supplement(title: str) -> bool:
     return bool(_SUPPLEMENT.match(title))
+
+
+_ARTICLE_TITLE = re.compile(
+    r"\b((systematic|scoping|narrative|literature|critical) review|review of the (recent )?literature|meta-analysis|case report|bibliometric)\b", re.I
+)
+
+
+def is_article(title: str, files: list[str] | None = None) -> bool:
+    """Veri seti diye yüklenmiş makale: başlığı derleme/olgu sunumu ya da içinde yalnızca metin belgesi var."""
+    only_documents = bool(files) and all(f.lower().endswith((".pdf", ".doc", ".docx")) for f in files)
+    return only_documents or bool(_ARTICLE_TITLE.search(title))
 
 
 def deduplicate(datasets: list[Dataset]) -> list[Dataset]:

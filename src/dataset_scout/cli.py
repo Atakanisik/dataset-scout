@@ -56,7 +56,9 @@ def cmd_scan(args, cfg: Config) -> int:
     if unknown:
         raise ValueError(f"Bilinmeyen kategori: {', '.join(sorted(unknown))}. Geçerli olanlar: {', '.join(cfg.categories)}")
     catalog, seen = Catalog(sources.build(cfg.sources)), SeenStore(args.data / "seen.json")
-    result = collect(cfg, catalog, seen, today, args.days or cfg.scan.days, args.category or list(cfg.categories), log)
+    since = today - timedelta(days=args.days) if args.days else seen.window(today, cfg.scan.days)
+    log(f"{since} ve sonrası taranıyor")
+    result = collect(cfg, catalog, seen, since, args.category or list(cfg.categories), log)
     for name, why in result.problems.items():
         log(f"{name}: {why}")
     if len(result.problems) == len(cfg.sources):
@@ -73,7 +75,7 @@ def cmd_scan(args, cfg: Config) -> int:
             # Kayıtlar "görüldü" sayılmaz; bir sonraki çalıştırmada yeniden değerlendirilir.
             print(f"Model değerlendirmesi başarısız: {result.model_error}", file=sys.stderr)
             return 1
-    text = render.daily(cfg, today, result.found, result.evaluations, result.problems, used_model=not args.no_llm)
+    text = render.daily(cfg, today, result, used_model=not args.no_llm)
     args.reports.mkdir(parents=True, exist_ok=True)
     path = _free_path(args.reports / f"{today.isoformat()}.md")
     path.write_text(text, encoding="utf-8")

@@ -3,7 +3,11 @@
 # queries : kaynakların arama motoruna gönderilen ifadeler (İngilizce yaz)
 # keywords: sonuç ancak başlık/açıklama/etiketlerinde bunlardan biri varsa kabul edilir
 #           (arama motorlarının getirdiği alakasız sonuçları eler)
+# context : isteğe bağlı; bunlardan en az biri de geçmeli ("X-ray" malzeme bilimini de getirir)
 # exclude : bunlardan biri geçiyorsa sonuç atılır
+# axes    : isteğe bağlı alt bölünmeler; rapor sırayla iç içe başlıklara ayrılır
+#
+# Bir veri seti birden çok kategoriye uyarsa listede önce gelen kategorinin altında gösterilir.
 
 categories:
   emg-hareket:
@@ -23,13 +27,79 @@ categories:
     queries: ["photoplethysmography", "wearable sensor", "sleep staging"]
     keywords: ["photoplethysmogra", "ppg", "wearable", "smartwatch", "sleep stag", "polysomnogra"]
 
+  radyoloji:
+    name: Radyoloji
+    queries:
+      ["radiograph", "chest X-ray", "computed tomography", "CT scan", "magnetic resonance imaging", "MRI",
+       "ultrasound", "echocardiography", "mammography", "PET/CT", "positron emission tomography", "radiology"]
+    keywords: 
+      ["radiograph", "x-ray", "xray", "computed tomography", "tomosynthesis", "ct", "cbct", "cta", "hrct", "mri", "fmri",
+       "magnetic resonance", "ultrasound", "ultrasonograph", "sonograph", "echocardiogra", "mammogra",
+       "positron emission", "pet/ct", "pet-ct", "pet/mr", "spect", "scintigra", "radiolog", "fluoroscop", "angiogra"]
+    context: 
+      ["patient", "clinical", "human", "participant", "volunteer", "medical", "disease", "diagnos", "tumor", "tumour",
+       "cancer", "carcinoma", "lesion", "fracture", "radiolog", "healthy", "hospital", "surg"]
+    exclude: ["x-ray diffraction", "xrd", "x-ray photoelectron", "x-ray fluorescence", "crystal structure", "synchrotron",
+              "micro-ct", "microct", "micro-computed", "micro-tomograph", "fossil", "palaeo", "paleo", "new species", "taxonom"]
+    axes:
+      - name: Modalite
+        values:
+          Röntgen: ["radiograph", "x-ray", "xray", "fluoroscop", "orthopantomogra"]
+          BT: ["computed tomography", "ct", "cbct", "cta", "hrct", "pet/ct", "pet-ct"]
+          MR: ["mri", "fmri", "mra", "magnetic resonance", "diffusion tensor", "pet/mr", "flair"]
+          Ultrason: ["ultrasound", "ultrasonograph", "sonograph", "sonogram", "echocardiogra", "doppler"]
+          Mamografi: ["mammogra", "tomosynthesis"]
+          Nükleer tıp: ["positron emission", "pet/ct", "pet-ct", "pet/mr", "pet imaging", "pet scan", "fdg", "spect", "scintigra"]
+      - name: Vücut bölgesi
+        values:
+          Baş ve beyin: ["brain", "cerebr", "crani", "head", "stroke", "glioma", "glioblastoma", "alzheimer", "intracranial", "neuroimag", "multiple sclerosis"]
+          Diş ve çene: ["dental", "tooth", "teeth", "panoramic", "mandib", "maxill", "orthopantomogra", "molar"]
+          Boyun ve tiroid: ["neck", "thyroid", "carotid", "larynx", "pharyn"]
+          Göğüs ve akciğer: ["chest", "lung", "thorac", "thorax", "pulmonary", "pneumon", "tubercul", "covid", "esophag"]
+          Kalp ve damar: ["cardiac", "heart", "coronary", "echocardiogra", "aort", "ventric", "myocard"]
+          Meme: ["breast", "mammogra"]
+          Karın: ["abdom", "liver", "hepat", "kidney", "renal", "pancrea", "spleen", "gastric", "stomach", "bowel", "colorectal", "gallbladder", "biliary"]
+          Pelvis: ["pelvi", "prostat", "uter", "ovar", "bladder", "cervical cancer", "rectal", "fetal", "fetus", "obstetric"]
+          Omurga: ["spine", "spinal", "vertebra", "lumbar", "cervical spine", "scolio"]
+          Kol, bacak ve eklemler: ["knee", "hip", "shoulder", "wrist", "ankle", "hand", "foot", "elbow", "femur", "femoral", "cartilage", "musculoskeletal", "osteoarthritis"]
+          Tüm vücut: ["whole-body", "whole body", "total-body"]
+  patoloji:
+    name: Patoloji
+    queries: ["histopathology", "whole slide image", "digital pathology", "histology image", "immunohistochemistry", "cytology"]
+    keywords: ["histopatholog", "whole slide", "whole-slide", "wsi", "digital patholog", "computational patholog", "hematoxylin", "haematoxylin",
+               "h&e", "immunohistochem", "histolog", "cytolog", "cytopatholog", "tissue microarray", "biops"]
+    context: ["image", "slide", "patch", "scan", "microscop"]
+    exclude: ["new species", "taxonom", "nematode", "zebrafish"]
+    axes:
+      - name: Doku tipi
+        values:
+          Meme: ["breast", "mammary"]
+          Akciğer ve plevra: ["lung", "pulmonary", "pleura", "mesotheliom"]
+          Kolon ve rektum: ["colon", "colorectal", "rectal", "rectum"]
+          Mide ve yemek borusu: ["gastric", "stomach", "esophag", "oesophag"]
+          Karaciğer, safra ve pankreas: ["liver", "hepat", "bile duct", "biliary", "pancrea"]
+          Prostat: ["prostat", "gleason"]
+          Böbrek ve mesane: ["kidney", "renal", "glomerul", "bladder", "urothel"]
+          Kadın üreme sistemi: ["cervix", "cervical", "pap smear", "ovar", "endometri", "uter"]
+          Deri: ["skin", "melanom", "dermal", "epiderm"]
+          Beyin ve sinir: ["brain", "gliom", "glioblastom", "mening", "neural tissue"]
+          Kan, kemik iliği ve lenf: ["blood", "bone marrow", "leukem", "leukaem", "lymphom", "lymph node"]
+          Baş, boyun ve tiroid: ["thyroid", "oral", "head and neck", "laryn", "saliv"]
+          Kemik ve yumuşak doku: ["bone", "sarcom", "soft tissue", "muscle", "cartilage"]
+  diger-goruntu:
+    name: Diğer tıbbi görüntüler
+    queries: ["fundus", "optical coherence tomography", "dermoscopy", "skin lesion", "endoscopy", "colonoscopy", "surgical video", "wound image", "medical imaging"]
+    keywords: ["fundus", "retina", "optical coherence tomograph", "dermoscop", "dermatoscop", "skin lesion", "endoscop", "colonoscop",
+               "laparoscop", "capsule endoscopy", "surgical video", "wound", "medical imag", "biomedical imag", "ophthalm", "slit lamp"]
+    context: ["image", "video", "imaging", "photograph"]
+
 # physionet, openneuro, mendeley, zenodo, figshare, huggingface, datacite, kaggle
 sources: [physionet, openneuro, mendeley, zenodo, figshare, huggingface, datacite, kaggle]
 
 scan:
   days: 14            # her gün son kaç güne bakılsın (geç indekslenenler kaçmasın diye 1'den büyük)
   per_query_limit: 50 # kaynak başına, sorgu başına en fazla sonuç
-  max_evaluate: 40    # günde en fazla kaç veri seti modele değerlendirtilsin (maliyet sınırı)
+  max_evaluate: 60    # günde en fazla kaç veri seti modele değerlendirtilsin (maliyet sınırı)
 
 ask:
   recent_months: 6    # "yeni" sayılan süre
