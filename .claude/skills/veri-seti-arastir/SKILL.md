@@ -11,7 +11,7 @@ Hedef: $ARGUMENTS
 
 Hedef boşsa kullanıcıdan bir iki cümleyle iste. Çok genişse ("kanser verisi" gibi) amacı, veri türünü ve beklenen çıktıyı tek soruda netleştir.
 
-Tüm komutları depo kökünde, tek tek çalıştır (zincirleme veya yönlendirme yapma). `python3` yoksa `python` kullan. İlk komut gerekli paketleri kurar. API anahtarı gerekmez: aramayı program yapar, değerlendirmeyi sen yaparsın.
+Tüm komutları depo kökünde, zincirleme veya yönlendirme yapmadan çalıştır. Aynı oturumun komutlarını aynı anda verebilirsin, sıraya girerler. Programın kaynak kodunu okuman gerekmez. `python3` yoksa `python` kullan. İlk komut gerekli paketleri kurar. API anahtarı gerekmez: aramayı program yapar, değerlendirmeyi sen yaparsın.
 
 1. **Ölçütleri oku:** `python3 scout.py rules research`. Bu ölçütlere uy; teslim edeceğin JSON'un şeması da orada.
 2. **Oturum aç:** `python3 scout.py start "hedef"`. Kullanıcı "yeni" için başka bir süre istediyse `--months N` ekle. Yazdığı oturum adını sonraki komutlarda `-s` ile ver.

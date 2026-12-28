@@ -17,7 +17,7 @@ from .llm import EVIDENCE_RULES, FALLBACK, ModelError, Usage, check_stop, is_ver
 from .models import Dataset, normalize_doi
 
 MAX_REJECTIONS = 3
-MAX_ROWS = 40
+MAX_LIST_CHARS = 24000  # Claude Code 30.000 karakterden uzun komut çıktısını keser
 
 CRITERIA = f"""\
 Biyomedikal sinyal işleme, tıbbi görüntü analizi (radyoloji ve patoloji), epidemiyoloji ve makine öğrenmesi alanlarında deneyimli, titiz bir araştırmacısın. \
@@ -161,9 +161,17 @@ class Session:
             until = self.recent_since if period == "older" else None
             found = self.catalog.search(terms[:4], since, until, max(1, min(limit, 40)), sources)
             self.source_problems |= found.problems
-            shown = interleave(found.datasets)[:MAX_ROWS]
-            out = {"problems": found.problems, "found": len(found.datasets), "shown": len(shown)}
-            return json.dumps(out | {"datasets": [d.as_dict(250) for d in shown]}, ensure_ascii=False)
+            rows, room = [], MAX_LIST_CHARS
+            for d in interleave(found.datasets):
+                row = {k: v for k, v in d.as_dict(250).items() if k not in ("source", "id", "url", "files")}
+                room -= len(json.dumps(row, ensure_ascii=False))
+                if room < 0:
+                    break
+                rows.append(row)
+            out = {"problems": found.problems, "found": len(found.datasets), "shown": len(rows)}
+            if len(rows) < len(found.datasets):
+                out["note"] = "Liste kısaltıldı; kalanlar için daha dar terim, tek kaynak veya daha düşük limit kullan."
+            return json.dumps(out | {"datasets": rows}, ensure_ascii=False)
 
         def get_dataset_details(key: str) -> str:
             if key not in self.catalog.seen:

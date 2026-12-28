@@ -330,3 +330,22 @@ def test_session_survives_the_disk(cfg, catalog, tmp_path):
     save_session(tmp_path / "x.session.json", "hedef", s)
     goal, again = load_session(tmp_path / "x.session.json", cfg, Catalog([]), Literature(None), lambda m: None)
     assert goal == "hedef" and again.catalog.seen == before and again.read == {"physionet:fresh"}
+
+
+def test_long_search_results_fit_the_command_output_limit(cfg):
+    many = [
+        Dataset(source=s, id=str(i), title="T" * 200, description="d" * 2000, url="https://x", date=TODAY)
+        for s in ("zenodo", "figshare") for i in range(100)
+    ]
+
+    class Found:
+        problems, datasets = {}, many
+
+    class Fake:
+        sources = []
+        search = staticmethod(lambda *a, **k: Found)
+
+    text = Session(cfg, Fake(), Literature(None), TODAY, lambda m: None).call("search_datasets", ["x"], "all")
+    out = json.loads(text)
+    assert len(text) < 30000 and out["found"] == 200 and 20 < out["shown"] < 200 and "note" in out
+    assert {d["key"].split(":")[0] for d in out["datasets"]} == {"zenodo", "figshare"}
