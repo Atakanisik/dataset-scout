@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+from datetime import date
+
+from ..models import Dataset, clean_text, normalize_doi, parse_date
+from .base import Source, in_range, rank_locally
+
+_FIELDS = "id created publishDate latestSnapshot{tag size description{Name Authors DatasetDOI License} summary{modalities subjects tasks}}"
+
+
+class OpenNeuro(Source):
+    name = "openneuro"
+    URL = "https://openneuro.org/crn/graphql"
+
+    def __init__(self, http):
+        super().__init__(http)
+        self._items: list[Dataset] = []
+        self._cursor: str | None = None
+        self._exhausted = False
+
+    def _load_until(self, since: date | None) -> None:
+        """Kayıtlar yeniden eskiye geliyor; yalnızca gereken kadar sayfa çekilir."""
+        while not self._exhausted and not (since and self._items and self._items[-1].date < since):
+            query = (
+                "query($after:String){datasets(first:100,after:$after,orderBy:{created:descending})"
+                "{pageInfo{hasNextPage endCursor} edges{node{%s}}}}" % _FIELDS
+            )
+            data = self.http.post_json(self.URL, {"query": query, "variables": {"after": self._cursor}})
+            # Tek bir bozuk kayıt "errors" üretir ama kalanlar yine de gelir.
+            page = (data.get("data") or {}).get("datasets")
+            if not page:
+                raise RuntimeError(f"OpenNeuro yanıtı boş: {str(data.get('errors'))[:200]}")
+            for edge in page["edges"]:
+                d = self._convert((edge or {}).get("node"))
+                if d:
+                    self._items.append(d)
+            self._cursor = page["pageInfo"]["endCursor"]
+            self._exhausted = not page["pageInfo"]["hasNextPage"]
+
+    def _convert(self, node: dict | None) -> Dataset | None:
+        snap = (node or {}).get("latestSnapshot")
+        if not snap:
+            return None
+        published = parse_date(node.get("publishDate") or node.get("created"))
+        if not published:
+            return None
+        desc, summary = snap.get("description") or {}, snap.get("summary") or {}
+        modalities, tasks = summary.get("modalities") or [], summary.get("tasks") or []
+        subjects = len(summary.get("subjects") or [])
+        return Dataset(
+            source=self.name,
+            id=node["id"],
+            title=clean_text(desc.get("Name")) or node["id"],
+            url=f"https://openneuro.org/datasets/{node['id']}",
+            date=published,
+            description=f"Modalities: {', '.join(modalities) or '?'}. Subjects: {subjects or '?'}. Tasks: {', '.join(tasks) or '?'}.",
+            doi=normalize_doi(desc.get("DatasetDOI")),
+            license=desc.get("License"),
+            access="Open",
+            size_bytes=snap.get("size"),
+            authors=desc.get("Authors") or [],
+            tags=modalities,
+        )
+
+    def search(self, term, since, until, limit):
+        self._load_until(since)
+        return rank_locally([d for d in self._items if in_range(d, since, until)], term, limit)
+
+    def details(self, dataset):
+        if "readme" in dataset.extra:
+            return dataset
+        query = "query($id:ID!){dataset(id:$id){latestSnapshot{readme}}}"
+        data = self.http.post_json(self.URL, {"query": query, "variables": {"id": dataset.id}})
+        snap = ((data.get("data") or {}).get("dataset") or {}).get("latestSnapshot") or {}
+        dataset.description = f"{dataset.description} README: {clean_text(snap.get('readme')) or '[yok]'}"
+        dataset.extra["readme"] = "açıklamaya eklendi"
+        return dataset

@@ -1,0 +1,69 @@
+name: Günlük tarama
+
+on:
+  schedule:
+    - cron: "17 4 * * *" # her gün 04:17 UTC = 07:17 Türkiye
+  workflow_dispatch:
+
+permissions:
+  contents: write # rapor ve data/seen.json commit'i
+  issues: write # bildirim
+
+concurrency: daily-scan
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install .
+
+      - name: Tara ve değerlendir
+        id: scan
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: |
+          args=()
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::warning::ANTHROPIC_API_KEY yok; veri setleri değerlendirilmeden listelenecek."
+            args+=(--no-llm)
+          fi
+          report=$(scout scan "${args[@]}")
+          echo "report=$report" >> "$GITHUB_OUTPUT"
+
+      - name: Raporu kaydet
+        if: steps.scan.outputs.report != ''
+        env:
+          REPORT: ${{ steps.scan.outputs.report }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/seen.json "$REPORT"
+          git commit -m "Günlük tarama: $(basename "$REPORT" .md)"
+          git pull --rebase
+          git push
+
+      - name: Issue açarak bildir
+        if: steps.scan.outputs.report != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT: ${{ steps.scan.outputs.report }}
+        run: |
+          # GitHub issue gövdesi 65.536 karakterle sınırlı.
+          python - <<'PY'
+          import os
+          text = open(os.environ["REPORT"], encoding="utf-8").read()
+          url = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/blob/{os.environ['GITHUB_REF_NAME']}/{os.environ['REPORT']}"
+          if len(text) > 60000:
+              text = text[:60000].rsplit("\n", 1)[0] + f"\n\n**Rapor burada kesildi.** [Tamamı]({url})\n"
+          open("issue.md", "w", encoding="utf-8").write(text)
+          PY
+          gh issue create --title "Yeni veri setleri: $(basename "$REPORT" .md)" --body-file issue.md

@@ -1,0 +1,42 @@
+# Taranacak kategoriler ve kaynaklar. Kendi alanına göre düzenle.
+#
+# queries : kaynakların arama motoruna gönderilen ifadeler (İngilizce yaz)
+# keywords: sonuç ancak başlık/açıklama/etiketlerinde bunlardan biri varsa kabul edilir
+#           (arama motorlarının getirdiği alakasız sonuçları eler)
+# exclude : bunlardan biri geçiyorsa sonuç atılır
+
+categories:
+  emg-hareket:
+    name: EMG ve hareket analizi
+    queries: ["electromyography", "surface EMG", "gait analysis"]
+    keywords: ["electromyogra", "emg", "semg", "gait", "muscle activ", "motor unit"]
+  ekg-kalp:
+    name: EKG ve kalp
+    queries: ["electrocardiogram", "ECG", "arrhythmia"]
+    keywords: ["electrocardiogra", "ecg", "ekg", "arrhythmi", "heart rate variability", "atrial fibrillation"]
+  eeg-beyin:
+    name: EEG ve beyin sinyalleri
+    queries: ["electroencephalography", "EEG", "brain computer interface"]
+    keywords: ["electroencephalogra", "eeg", "ieeg", "brain-computer", "brain computer", "seizure", "epilep"]
+  giyilebilir-ppg:
+    name: Giyilebilir sensörler ve PPG
+    queries: ["photoplethysmography", "wearable sensor", "sleep staging"]
+    keywords: ["photoplethysmogra", "ppg", "wearable", "smartwatch", "sleep stag", "polysomnogra"]
+
+# physionet, openneuro, mendeley, zenodo, figshare, huggingface, datacite, kaggle
+sources: [physionet, openneuro, mendeley, zenodo, figshare, huggingface, datacite, kaggle]
+
+scan:
+  days: 14            # her gün son kaç güne bakılsın (geç indekslenenler kaçmasın diye 1'den büyük)
+  per_query_limit: 50 # kaynak başına, sorgu başına en fazla sonuç
+  max_evaluate: 40    # günde en fazla kaç veri seti modele değerlendirtilsin (maliyet sınırı)
+
+ask:
+  recent_months: 6    # "yeni" sayılan süre
+  max_steps: 30       # agent'ın en fazla adım sayısı (maliyet sınırı)
+
+model:
+  triage: claude-opus-5-6
+  research: claude-opus-5-6
+  triage_effort: medium   # low | medium | high | xhigh | max
+  research_effort: high
