@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
 import time
+from collections.abc import Callable
+from pathlib import Path
 
 import httpx
 
@@ -12,7 +15,8 @@ RETRY = {429, 500, 502, 503, 504}
 class Http:
     """Hız sınırına ve geçici hatalara saygılı, küçük bir HTTP istemcisi."""
 
-    def __init__(self, attempts: int = 3, max_wait: float = 20, transport: httpx.BaseTransport | None = None):
+    def __init__(self, attempts: int = 3, max_wait: float = 20, transport: httpx.BaseTransport | None = None, cache: Path | None = None):
+        self.cache = cache
         self.attempts = attempts
         self.max_wait = max_wait
         self.client = httpx.Client(
@@ -43,6 +47,20 @@ class Http:
             r.raise_for_status()
             return r
         raise AssertionError("unreachable")
+
+    def cached(self, name: str, load: Callable[[], object], hours: float = 12):
+        """Tüm kataloğu indirmek zorunda kalan kaynaklar için; önbellek klasörü verilmemişse her seferinde indirir."""
+        if self.cache is None:
+            return load()
+        path = self.cache / f"{name}.json"
+        if path.exists() and time.time() - path.stat().st_mtime < hours * 3600:
+            return json.loads(path.read_text(encoding="utf-8"))
+        data = load()
+        self.cache.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data), encoding="utf-8")
+        tmp.replace(path)
+        return data
 
     def get_json(self, url: str, **params):
         return self.request("GET", url, params=params or None).json()

@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
-from .config import Config
+from .config import Category, Config
 from .llm import EVIDENCE_RULES, FALLBACK, ModelError, Usage, check_stop, is_verbatim
 from .models import Dataset
 
@@ -90,11 +90,7 @@ def evaluate(client, cfg: Config, datasets: list[Dataset], categories: dict[str,
 
 
 def _evaluate_batch(client, cfg: Config, chunk: list[Dataset], categories: dict[str, list[str]], usage: Usage) -> dict[str, Evaluation]:
-    first = {d.key: cfg.categories[categories[d.key][0]] for d in chunk}
-    records = json.dumps(
-        [d.as_dict(MAX_DESCRIPTION) | {"kategori": first[d.key].name} for d in chunk], ensure_ascii=False, indent=1
-    )
-    axes = {c.name: {a.name: list(a.values) for a in c.axes} for c in first.values() if c.axes}
+    prompt = describe(cfg, chunk, categories, MAX_DESCRIPTION)
     try:
         response = client.beta.messages.parse(
             model=cfg.model.triage,
@@ -105,12 +101,7 @@ def _evaluate_batch(client, cfg: Config, chunk: list[Dataset], categories: dict[
             messages=[
                 {
                     "role": "user",
-                    "content": f"<kayitlar>\n{records}\n</kayitlar>\n\n"
-                    f"<eksenler>\n{json.dumps(axes, ensure_ascii=False)}\n</eksenler>\n\n"
-                    "Her kayıt için bir değerlendirme üret; key alanını aynen kopyala. siniflama alanında yalnızca o "
-                    "kaydın kategorisindeki eksen ve değer adlarını aynen kullan. Veri setinin gerçekten içerdiği "
-                    "görüntülere göre sınıfla, açıklamada sözü geçen her organ veya yönteme göre değil; "
-                    "hiçbiri uymuyorsa değerleri boş bırak.",
+                    "content": prompt,
                 }
             ],
             **FALLBACK,
@@ -121,20 +112,43 @@ def _evaluate_batch(client, cfg: Config, chunk: list[Dataset], categories: dict[
     check_stop(response, "end_turn")
     if response.parsed_output is None:
         raise ModelError("Model boş bir değerlendirme döndürdü.")
-    by_key = {d.key: d for d in chunk}
     out = {}
     for ev in response.parsed_output.degerlendirmeler:
-        d = by_key.get(ev.key)
+        d = next((d for d in chunk if d.key == ev.key), None)
         if d is None:
             continue
-        if ev.alinti and not is_verbatim(ev.alinti, f"{d.title} {d.description}"):
+        if quote_is_invented(ev, d):
             ev.alinti = ""
             ev.uyarilar.append("Modelin gösterdiği alıntı kayıtta bulunamadı ve çıkarıldı; bu değerlendirmeyi kaynaktan doğrulayın.")
-        allowed = {a.name: a.values for a in first[ev.key].axes}
-        ev.siniflama = [
-            Label(eksen=x.eksen, degerler=[v for v in dict.fromkeys(x.degerler) if v in allowed[x.eksen]])
-            for x in ev.siniflama
-            if x.eksen in allowed
-        ]
-        out[ev.key] = ev
+        out[ev.key] = keep_known_labels(ev, cfg.categories[categories[d.key][0]])
     return out
+
+
+def describe(cfg: Config, chunk: list[Dataset], categories: dict[str, list[str]], max_description: int) -> str:
+    """Değerlendirilecek kayıtları, izin verilen sınıf adlarını ve talimatı metne döker."""
+    first = {d.key: cfg.categories[categories[d.key][0]] for d in chunk}
+    records = json.dumps(
+        [d.as_dict(max_description) | {"kategori": first[d.key].name} for d in chunk], ensure_ascii=False, indent=1
+    )
+    axes = {c.name: {a.name: list(a.values) for a in c.axes} for c in first.values() if c.axes}
+    return (
+        f"<kayitlar>\n{records}\n</kayitlar>\n\n<eksenler>\n{json.dumps(axes, ensure_ascii=False)}\n</eksenler>\n\n"
+        "Her kayıt için bir değerlendirme üret; key alanını aynen kopyala. siniflama alanında yalnızca o "
+        "kaydın kategorisindeki eksen ve değer adlarını aynen kullan. Veri setinin gerçekten içerdiği "
+        "görüntülere göre sınıfla, açıklamada sözü geçen her organ veya yönteme göre değil; "
+        "hiçbiri uymuyorsa değerleri boş bırak."
+    )
+
+
+def quote_is_invented(ev: Evaluation, d: Dataset) -> bool:
+    return bool(ev.alinti) and not is_verbatim(ev.alinti, f"{d.title} {d.description}")
+
+
+def keep_known_labels(ev: Evaluation, category: Category) -> Evaluation:
+    allowed = {a.name: a.values for a in category.axes}
+    ev.siniflama = [
+        Label(eksen=x.eksen, degerler=[v for v in dict.fromkeys(x.degerler) if v in allowed[x.eksen]])
+        for x in ev.siniflama
+        if x.eksen in allowed
+    ]
+    return ev

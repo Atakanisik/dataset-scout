@@ -256,3 +256,77 @@ def test_cli_model_failure_does_not_mark_seen(tmp_path, monkeypatch, pytestconfi
     monkeypatch.setattr(cli.sources, "build", lambda names, http=None: build(["physionet"], fake_http(respond)))
     argv = ["--config", str(pytestconfig.rootpath / "config.yaml"), "--data", str(tmp_path / "d"), "--reports", str(tmp_path / "r"), "scan"]
     assert cli.main(argv) == 1 and not (tmp_path / "d" / "seen.json").exists()
+
+
+@pytest.fixture
+def scout(tmp_path, monkeypatch, pytestconfig, fake_http, capsys):
+    """Claude Code'un kullandığı komutlar: her çağrı ayrı bir süreçmiş gibi yalnızca diskteki durumu paylaşır."""
+    monkeypatch.setattr(cli, "today_utc", lambda: TODAY)
+    monkeypatch.setattr(cli.sources, "build", lambda names, http=None: build(["physionet"], fake_http(respond)))
+    monkeypatch.setattr(cli, "Http", lambda **kw: fake_http(respond))
+
+    def call(*args):
+        base = ["--config", str(pytestconfig.rootpath / "config.yaml"), "--data", str(tmp_path / "d"), "--reports", str(tmp_path / "r")]
+        code = cli.main([*base, *map(str, args)])
+        out = capsys.readouterr()
+        return code, out.out + out.err
+
+    return call
+
+
+def test_claude_code_research_flow(scout, tmp_path):
+    _, out = scout("start", "ECG İle Ritim")
+    session = out.split("oturum: ")[1].split()[0]
+    assert session == "ecg-ile-ritim"
+    file = tmp_path / "r.json"
+    file.write_text(json.dumps(report()), encoding="utf-8")
+    scout("find", "-s", session, "--period", "all", "ECG")
+    code, out = scout("submit", "-s", session, file)
+    assert code == 1 and "get_dataset_details" in out and "[P1]" in out  # okunmadan, literatüre bakılmadan teslim edilemez
+    for key in ("physionet:fresh", "physionet:classic"):
+        scout("show", "-s", session, key)
+    scout("papers", "-s", session, "ecg")
+    code, out = scout("submit", "-s", session, file)
+    text = open(out.split("rapor: ")[1].strip(), encoding="utf-8").read()
+    assert code == 0 and "Fresh ECG" in text and "**P1** A B, C D (2024)" in text
+
+
+def test_claude_code_daily_flow(scout, tmp_path):
+    _, out = scout("collect", "--max", "1")
+    assert "2 yeni veri seti, 1 tanesi" in out  # --max
+    assert "physionet:dog" not in scout("next")[1]
+    assert scout("publish")[0] == 1  # değerlendirilmeden yayımlanamaz
+    file = tmp_path / "e.json"
+    file.write_text(json.dumps({"degerlendirmeler": [evaluation("physionet:fresh", "4000 patients")]}))
+    code, out = scout("evaluate", file)
+    assert code == 1 and "birebir geçmiyor" in out
+    file.write_text(json.dumps({"degerlendirmeler": [evaluation("physionet:fresh")]}))
+    assert scout("evaluate", file)[0] == 0
+    code, out = scout("publish")
+    assert code == 0 and "Çalışmaya değer: 1" in out
+    assert "1 yeni veri seti" in scout("collect")[1]  # değerlendirilmeyen sonraki çalıştırmaya kalır
+
+
+def test_malformed_json_gets_a_useful_message(scout, tmp_path):
+    scout("collect")
+    file = tmp_path / "e.json"
+    file.write_text('{"degerlendirmeler": [{"key": "physionet:fresh"}]}')
+    code, out = scout("evaluate", file)
+    assert code == 1 and "degerlendirmeler.0.karar" in out
+
+
+def test_rules_contain_criteria_and_schema(scout):
+    assert "Sınanabilir bir hipotez" in scout("rules", "research")[1] and '"hipotez"' in scout("rules", "research")[1]
+    assert "etiket_kalitesi" in scout("rules", "triage")[1]
+
+
+def test_session_survives_the_disk(cfg, catalog, tmp_path):
+    from dataset_scout.workspace import load_session, save_session
+
+    s = Session(cfg, catalog, Literature(None), TODAY, lambda m: None)
+    s.catalog.search(["ECG"], None, None, 10)
+    s.read.add("physionet:fresh")
+    before = dict(catalog.seen)
+    save_session(tmp_path / "x.session.json", "hedef", s)
+    goal, again = load_session(tmp_path / "x.session.json", cfg, Catalog([]), Literature(None), lambda m: None)
+    assert goal == "hedef" and again.catalog.seen == before and again.read == {"physionet:fresh"}

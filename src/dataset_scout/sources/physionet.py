@@ -15,7 +15,7 @@ class PhysioNet(Source):
     @cached_property
     def _catalog(self) -> list[Dataset]:
         versions: dict[str, list[dict]] = {}
-        for p in self.http.get_json(self.URL):
+        for p in self.http.cached("physionet", lambda: self.http.get_json(self.URL)):
             if p.get("resource_type") in ("Database", "Challenge") and parse_date(p.get("publish_date")):
                 versions.setdefault(p["slug"], []).append(p)
         out = []

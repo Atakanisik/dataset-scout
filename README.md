@@ -4,27 +4,53 @@ Açık bilimsel veri setlerini her gün tarayan, yenileri akademik ölçütlerle
 
 *An AI agent that scans open scientific data repositories daily, triages new datasets, and proposes evidence-backed studies for your research goal. Reports are in Turkish.*
 
-## Ne yapar?
+**API anahtarı gerekmez.** Projeyi [Claude Code](https://claude.com/claude-code)'da açarsın, kendi Claude hesabınla çalışır.
 
-**Hedefini söylersin, araştırır:**
+## Başlangıç
+
+Gerekenler: Claude Code'u kapsayan bir Claude planı ve Python 3.11+ (ya da [uv](https://docs.astral.sh/uv/)).
 
 ```bash
-scout ask "Giyilebilir EMG ile kas yorgunluğunu denekten bağımsız tahmin etmek istiyorum"
+git clone <bu deponun adresi>
+cd dataset-scout
+claude
 ```
 
-Raporda şunlar olur:
+Sonra hedefini yaz:
+
+```
+/veri-seti-arastir Giyilebilir EMG ile kas yorgunluğunu denekten bağımsız tahmin etmek istiyorum
+```
+
+ya da kategorilerindeki yenileri taratmak için:
+
+```
+/gunluk-tarama
+```
+
+Komut yerine düz cümleyle de sorabilirsin. Gerekli paketler ilk çalıştırmada `.venv` klasörüne kurulur. Raporlar `reports/` altına yazılır.
+
+Claude masaüstü uygulamasında veya [claude.ai/code](https://claude.ai/code)'da da çalışır. Bulutta önce [ağ iznini](#bulutta-ağ-izni) açman gerekir.
+
+Kullanım, senin Claude planının limitinden düşer. Çok kayıt çıkan günlerde `/gunluk-tarama en fazla 15 kayıt` diyerek sınırlayabilirsin; kalanlar sonraki çalıştırmada sıraya girer.
+
+## Ne yapar?
+
+**Hedefini söylersin, araştırır.** Raporda şunlar olur:
 - **Son 6 ayda yayımlanan** uygun veri setleri ve ayrı başlıkta **daha eski ama uygun** olanlar
 - Her veri setinin içeriği, hedefe uygunluğu, güçlü yönleri ve sınırlılıkları
 - Çalışma önerileri: araştırma sorusu, hipotez, yöntem, doğrulama planı, literatürdeki yeri, riskler
 - Kaynakça ve taramanın sınırları
 
-**Her gün kendiliğinden tarar:** GitHub Actions, `config.yaml` içindeki kategorilerde yeni çıkan veri setlerini bulur, 12 puan üzerinden değerlendirir, kategorilere göre düzenler ve sonucu bir GitHub issue'su olarak açar. Depoyu izliyorsan (Watch) bildirimi GitHub'dan alırsın.
+**Yeni çıkanları tarar.** `config.yaml` içindeki kategorilerde yeni çıkan veri setlerini bulur, 12 puan üzerinden değerlendirir, çalışmaya değer olanları öne alıp kategorilere göre düzenler. Bir kez bildirilen veri seti yeniden bildirilmez.
+
+Aramayı ve denetimi projedeki Python programı, okuyup değerlendirmeyi Claude yapar.
 
 ## Yanlış bilgiye karşı önlemler
 
-- Veri seti adı, tarihi, lisansı ve linki ile kaynakça bilgileri **modelden değil, kaynağın kendi kaydından** yazılır.
-- "Son 6 ay" ayrımını model değil, kaydın tarihi belirler. Tarihin ne anlama geldiği (ilk yayın, yeni sürüm, güncelleme) yanında yazar.
-- Model her veri seti için kayıttan birebir alıntı vermek zorundadır; alıntı kayıtta yoksa rapor geri çevrilir.
+- Veri seti adı, tarihi, lisansı ve linki ile kaynakça bilgileri **yapay zekâdan değil, kaynağın kendi kaydından** yazılır.
+- "Son 6 ay" ayrımını Claude değil, kaydın tarihi belirler. Tarihin ne anlama geldiği (ilk yayın, yeni sürüm, güncelleme) yanında yazar.
+- Claude her veri seti için kayıttan birebir alıntı vermek zorundadır; alıntı kayıtta yoksa rapor geri çevrilir.
 - Yalnızca gerçekten bulunan makalelere atıf yapılabilir.
 - Taranamayan kaynak raporda açıkça belirtilir.
 
@@ -39,32 +65,63 @@ Raporda şunlar olur:
 | Kaggle | Ücretsiz anahtar gerekir. Yalnızca son güncelleme tarihini verir |
 | Europe PMC, OpenAlex | Literatür taraması için |
 
-## Kurulum
+## Her gün kendiliğinden
 
-Python 3.11 veya üstü gerekir.
+Claude'un bulutta çalışan zamanlanmış görevleriyle (araştırma önizlemesinde, Pro ve üstü planlarda) bilgisayarın kapalıyken de tarar:
 
-```bash
-pip install -e .
-scout sources                      # kaynaklar çalışıyor mu?
-scout search "surface EMG" --days 30   # modelsiz, ücretsiz arama
+1. Bu depoyu kendi GitHub hesabına **fork**'la. Raporlar oraya yazılacak.
+2. [claude.ai/code/routines](https://claude.ai/code/routines) sayfasında yeni bir görev oluştur, fork'unu seç, sıklığı günlük yap.
+3. Talimat olarak şunu yaz:
+
+   > gunluk-tarama skill'ini çalıştır. Bitince yeni raporu ve data/seen.json dosyasını commit'leyip doğrudan main dalına gönder. Çalışmaya değer bulduklarını özetle.
+
+4. Seçtiğin bulut ortamında aşağıdaki ağ iznini aç ve görevi bir kez elle çalıştırıp dene.
+
+"Main dalına gönder" kısmı önemli: belirtilmezse Claude ayrı bir dala gönderir, `data/seen.json` ana dala ulaşmaz ve aynı veri setleri ertesi gün yeniden bildirilir.
+
+### Bulutta ağ izni
+
+Bulut ortamları varsayılan olarak veri depolarına erişemez. Ortam ayarlarında **Network access: Limited** seçiliyken **Allowed domains** alanına şunları ekle:
+
+```
+physionet.org
+openneuro.org
+data.mendeley.com
+zenodo.org
+api.figshare.com
+huggingface.co
+api.datacite.org
+www.kaggle.com
+www.ebi.ac.uk
+api.openalex.org
 ```
 
-`ask` ve değerlendirmeli `scan` için [Claude Console](https://platform.claude.com)'dan bir API anahtarı gerekir:
+**Allow package managers** işaretli kalsın. Kendi bilgisayarında bu ayar gerekmez.
+
+## Claude olmadan
+
+Arama kısmı tek başına, ücretsiz çalışır. Değerlendirme ve öneri içermez:
 
 ```bash
+python3 scout.py sources                           # kaynaklar çalışıyor mu?
+python3 scout.py search "surface EMG" --days 30
+python3 scout.py scan --no-llm                     # kategorili yeni veri seti listesi
+```
+
+Windows'ta `python3` yerine `python` yaz. Kaggle için `KAGGLE_API_TOKEN` (ya da `KAGGLE_USERNAME` ve `KAGGLE_KEY`) ortam değişkenini tanımla. OpenAlex sınırına takılırsan `OPENALEX_API_KEY` ekleyebilirsin.
+
+### İsteğe bağlı: API anahtarıyla
+
+Claude Code yerine [Claude Console](https://platform.claude.com) anahtarıyla da çalışır; kullanım token başına ücretlidir:
+
+```bash
+pip install -e ".[api]"
 export ANTHROPIC_API_KEY=...
 scout ask "hedefin"
-scout scan                         # --no-llm ile değerlendirmesiz ve ücretsiz
+scout scan
 ```
 
-Kaggle için `KAGGLE_API_TOKEN` (ya da `KAGGLE_USERNAME` ve `KAGGLE_KEY`) tanımla. OpenAlex sınırına takılırsan `OPENALEX_API_KEY` ekleyebilirsin.
-
-### Günlük taramayı GitHub'da açmak
-
-1. Depoda **Settings → Secrets and variables → Actions** altına `ANTHROPIC_API_KEY` ve istersen `KAGGLE_API_TOKEN` ekle.
-2. **Actions** sekmesinde "Günlük tarama"yı bir kez elle çalıştırıp dene.
-
-Tarama her gün 07:17'de (Türkiye) başlar; saati `.github/workflows/daily.yml` içinden değiştirebilirsin. API anahtarı eklemezsen veri setleri değerlendirilmeden listelenir.
+Depoda **Settings → Secrets and variables → Actions** altına `ANTHROPIC_API_KEY` eklersen `.github/workflows/daily.yml` her gün 07:17'de (Türkiye) tarar ve sonucu GitHub issue'su olarak açar. Bunu zamanlanmış görevle birlikte kullanma, aynı işi iki kez yapar. Anahtar yoksa bu iş hiçbir şey yapmaz.
 
 ## Kategoriler
 
@@ -75,7 +132,7 @@ Tarama her gün 07:17'de (Türkiye) başlar; saati `.github/workflows/daily.yml`
 | Patoloji | Doku tipi |
 | Diğer tıbbi görüntüler (göz dibi, OCT, dermoskopi, endoskopi...) | yok, toplu liste |
 
-Günlük rapor bu ağaca göre başlıklara ayrılır. PET/BT gibi birden çok modalite içeren setler "Birden çok modalite" altında toplanır. Sınıflamayı model yapar; `--no-llm` ile çalıştırıldığında anahtar kelimeye göre kabaca yapılır.
+Günlük rapor bu ağaca göre başlıklara ayrılır. PET/BT gibi birden çok modalite içeren setler "Birden çok modalite" altında toplanır. Sınıflamayı Claude yapar; `--no-llm` ile çalıştırıldığında anahtar kelimeye göre kabaca yapılır.
 
 "Veri seti" diye yüklenmiş PDF makaleler, derlemeler, olgu sunumları ve tıbbi olmayan görüntüler (fosil BT'si, malzeme analizi) baştan elenir. Mikro-BT de bu yüzden radyolojiye girmez.
 
@@ -100,13 +157,11 @@ categories:
 
 Bir veri seti birden çok kategoriye uyarsa listede önce gelenin altında gösterilir, diğerleri yanında yazar.
 
-## Maliyet
+## Sınırlar
 
-API kullanımı token başına ücretlidir ve anahtarın sahibinden alınır. Her çalıştırma sonunda kullanılan token sayısı yazılır. Sınırlar `config.yaml` içinde: `scan.max_evaluate` günde kaç veri setinin değerlendirileceğini, `ask.max_steps` agent'ın en fazla kaç adım atacağını belirler. Sınırı aşan veri setleri kaybolmaz, ertesi güne kalır. Hazır kategorilerle günde ortalama 40 kadar yeni kayıt çıkıyor (Aralık 2026 ölçümü, Kaggle hariç).
-
-İlk tarama yalnızca son 3 güne bakar, sonraki günlerde pencere `scan.days` kadar genişler. Daha eski veri setleri için `scout ask` kullan.
-
-Varsayılan model (Claude Opus 5.6) istekleri 30 gün saklar. Gizli araştırma fikirlerini hedef olarak yazarken bunu hesaba kat.
+- `scan.max_evaluate` günde en çok kaç veri setinin değerlendirileceğini belirler. Aşanlar kaybolmaz, ertesi güne kalır. Hazır kategorilerle günde ortalama 40 kadar yeni kayıt çıkıyor (Aralık 2026 ölçümü, Kaggle hariç).
+- İlk tarama yalnızca son 3 güne bakar, sonraki günlerde pencere `scan.days` kadar genişler. Daha eski veri setleri için hedefini sor.
+- Hedefin ve bulunan kayıtlar Claude'a gönderilir. Gizli araştırma fikirleri için kendi hesabının veri saklama ayarlarını hesaba kat.
 
 ## Geliştirme
 

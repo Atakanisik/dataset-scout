@@ -5,33 +5,25 @@ from __future__ import annotations
 import json
 import re
 from datetime import date
+from itertools import zip_longest
 from typing import Callable, Literal
 
-from anthropic import beta_tool
 from pydantic import BaseModel, Field
 
 from .catalog import Catalog
 from .config import Config, months_ago
 from .literature import Literature
 from .llm import EVIDENCE_RULES, FALLBACK, ModelError, Usage, check_stop, is_verbatim
-from .models import normalize_doi
+from .models import Dataset, normalize_doi
 
 MAX_REJECTIONS = 3
+MAX_ROWS = 40
 
-SYSTEM = f"""\
+CRITERIA = f"""\
 Biyomedikal sinyal işleme, tıbbi görüntü analizi (radyoloji ve patoloji), epidemiyoloji ve makine öğrenmesi alanlarında deneyimli, titiz bir araştırmacısın. \
 Kullanıcı bir araştırma hedefi söyler; sen o hedefe uygun açık veri setlerini bulur, içeriklerini okur ve \
 bu verilerle yapılabilecek bilimsel çalışmalar önerirsin. Okuyanlar akademisyen: yüzeysel veya genel geçer \
 öneri işe yaramaz.
-
-Nasıl çalış:
-1. Hedefi arama terimlerine çevir (İngilizce; eş anlamlılar, kısaltmalar, ilgili ölçüm yöntemleri). \
-search_datasets'i hem son dönem hem daha eski aralık için, farklı terimlerle kullan.
-2. Önereceğin her veri setini get_dataset_details ile oku. Okumadığın veri setini öneremezsin.
-3. Önereceğin her çalışma için search_literature ile önce yapılmışını ara. Umut veren veri setlerinde \
-find_papers_using_dataset ile daha önce nasıl kullanıldığına bak.
-4. submit_report ile teslim et. Rapor denetlenir; hata dönerse düzeltip yeniden teslim et. Kabul edilince \
-tek cümleyle bitir, raporu tekrar yazma.
 
 Veri seti seçimi: 3-8 nitelikli veri seti, uzun bir listeden iyidir. Hedefe gerçekten uyan yoksa bunu söyle ve \
 zorlama öneri yapma. Güncel olması tek başına değer değildir; daha eski ama daha iyi belgelenmiş bir set varsa onu öne al.
@@ -53,6 +45,18 @@ sistem ekler.
 {EVIDENCE_RULES}
 
 Raporu Türkçe yaz; yerleşik teknik terimlerin İngilizcesini parantezde verebilirsin."""
+
+SYSTEM = f"""\
+{CRITERIA}
+
+Nasıl çalış:
+1. Hedefi arama terimlerine çevir (İngilizce; eş anlamlılar, kısaltmalar, ilgili ölçüm yöntemleri). \
+search_datasets'i hem son dönem hem daha eski aralık için, farklı terimlerle kullan.
+2. Önereceğin her veri setini get_dataset_details ile oku. Okumadığın veri setini öneremezsin.
+3. Önereceğin her çalışma için search_literature ile önce yapılmışını ara. Umut veren veri setlerinde \
+find_papers_using_dataset ile daha önce nasıl kullanıldığına bak.
+4. submit_report ile teslim et. Rapor denetlenir; hata dönerse düzeltip yeniden teslim et. Kabul edilince \
+tek cümleyle bitir, raporu tekrar yazma."""
 
 
 class DatasetReview(BaseModel):
@@ -144,7 +148,8 @@ class Session:
         self.unresolved: list[str] = []
         self.rejections = 0
 
-    def tools(self) -> list:
+    def functions(self) -> dict[Callable[..., str], str]:
+        """Araştırma adımları ve açıklamaları. API agent'ı bunları araç olarak, Claude Code komut satırından kullanır."""
         source_names = ", ".join(s.name for s in self.catalog.sources)
 
         def search_datasets(terms: list[str], period: Literal["recent", "older", "all"], sources: list[str] | None = None, limit: int = 15) -> str:
@@ -156,8 +161,9 @@ class Session:
             until = self.recent_since if period == "older" else None
             found = self.catalog.search(terms[:4], since, until, max(1, min(limit, 40)), sources)
             self.source_problems |= found.problems
-            rows = [d.as_dict(400) for d in found.datasets]
-            return json.dumps({"problems": found.problems, "count": len(rows), "datasets": rows}, ensure_ascii=False)
+            shown = interleave(found.datasets)[:MAX_ROWS]
+            out = {"problems": found.problems, "found": len(found.datasets), "shown": len(shown)}
+            return json.dumps(out | {"datasets": [d.as_dict(250) for d in shown]}, ensure_ascii=False)
 
         def get_dataset_details(key: str) -> str:
             if key not in self.catalog.seen:
@@ -186,7 +192,7 @@ class Session:
             self.report, self.unresolved = report, problems
             return "Rapor kabul edildi."
 
-        docs = {
+        return {
             search_datasets: f"""Açık veri depolarında arama yapar; başlık, tarih, kısa açıklama ve key döndürür.
 
             Args:
@@ -218,12 +224,26 @@ class Session:
                 report: Raporun tamamı.
             """,
         }
-        return [_tool(fn, doc) for fn, doc in docs.items()]
+
+    def call(self, name: str, *args, **kw) -> str:
+        return next(fn for fn in self.functions() if fn.__name__ == name)(*args, **kw)
+
+    def tools(self) -> list:
+        from anthropic import beta_tool
+
+        out = []
+        for fn, doc in self.functions().items():
+            fn.__doc__ = doc
+            out.append(beta_tool(fn))
+        return out
 
 
-def _tool(fn, doc: str):
-    fn.__doc__ = doc
-    return beta_tool(fn)
+def interleave(datasets: list[Dataset]) -> list[Dataset]:
+    """Liste kısaltılınca sondaki kaynaklar tümden kaybolmasın diye kaynaklardan sırayla birer tane alır."""
+    groups: dict[str, list[Dataset]] = {}
+    for d in datasets:
+        groups.setdefault(d.source, []).append(d)
+    return [d for row in zip_longest(*groups.values()) for d in row if d]
 
 
 def run(client, cfg: Config, session: Session, goal: str, usage: Usage) -> Session:

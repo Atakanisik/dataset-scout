@@ -16,6 +16,7 @@ class OpenNeuro(Source):
         super().__init__(http)
         self._items: list[Dataset] = []
         self._cursor: str | None = None
+        self._pages = 0
         self._exhausted = False
 
     def _load_until(self, since: date | None) -> None:
@@ -25,7 +26,9 @@ class OpenNeuro(Source):
                 "query($after:String){datasets(first:100,after:$after,orderBy:{created:descending})"
                 "{pageInfo{hasNextPage endCursor} edges{node{%s}}}}" % _FIELDS
             )
-            data = self.http.post_json(self.URL, {"query": query, "variables": {"after": self._cursor}})
+            body = {"query": query, "variables": {"after": self._cursor}}
+            data = self.http.cached(f"openneuro-{self._pages}", lambda: self.http.post_json(self.URL, body))
+            self._pages += 1
             # Tek bir bozuk kayıt "errors" üretir ama kalanlar yine de gelir.
             page = (data.get("data") or {}).get("datasets")
             if not page:

@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from typing import TYPE_CHECKING
 
-import anthropic
+if TYPE_CHECKING:
+    import anthropic
 
 # Güvenlik filtresi isteği yanlışlıkla reddederse (biyomedikal konularda olabiliyor)
 # API aynı isteği uygun başka bir modelle kendisi tekrar dener.
@@ -35,6 +37,12 @@ def check_stop(message, expected: str) -> None:
 
 
 def make_client() -> anthropic.Anthropic:
+    try:
+        import anthropic
+    except ImportError:
+        raise ModelError(
+            "API ile çalışmak için ek paket gerekiyor: pip install -e '.[api]'. API anahtarı olmadan kullanmak için projeyi Claude Code'da açın."
+        ) from None
     return anthropic.Anthropic()
 
 

@@ -8,8 +8,6 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 
-import anthropic
-
 from .catalog import Catalog
 from .config import Config
 from .llm import ModelError, Usage
@@ -50,6 +48,12 @@ class ScanResult:
     evaluations: dict[str, Evaluation] = field(default_factory=dict)
     # key -> {eksen: değerler}; ilk kategorinin eksenlerine göre
     labels: dict[str, dict[str, list[str]]] = field(default_factory=dict)
+
+    def add(self, evaluations: dict[str, Evaluation]) -> None:
+        self.evaluations |= evaluations
+        for key, e in evaluations.items():
+            # Modelin sınıflaması anahtar kelimeden iyidir; boş bıraktığı eksende anahtar kelime kalır.
+            self.labels.setdefault(key, {}).update({axis: v for axis, v in e.labels.items() if v})
     model_error: str | None = None
 
 
@@ -83,6 +87,19 @@ def collect(cfg: Config, catalog: Catalog, seen: SeenStore, since: date, categor
 
 
 def assess(client, cfg: Config, catalog: Catalog, result: ScanResult, usage: Usage, log: Callable[[str], None]) -> None:
+    import anthropic
+
+    chosen = choose(cfg, catalog, result, log)
+    log(f"{len(chosen)} veri seti değerlendiriliyor")
+    try:
+        categories = {d.key: cats for d, cats in result.found}
+        result.add(evaluate(client, cfg, chosen, categories, usage))
+    except (ModelError, anthropic.APIError) as e:
+        result.model_error = str(e)
+
+
+def choose(cfg: Config, catalog: Catalog, result: ScanResult, log: Callable[[str], None]) -> list[Dataset]:
+    """Bu çalıştırmada değerlendirilecekleri seçer ve açıklamalarını tamamlar."""
     # Sınır aşılırsa kalanlar sonraki güne kalır; tarama penceresinden çıkmasınlar diye en eskiler önce.
     chosen = sorted((d for d, _ in result.found), key=lambda d: d.latest_date)[: cfg.scan.max_evaluate]
     for d in chosen:
@@ -90,12 +107,4 @@ def assess(client, cfg: Config, catalog: Catalog, result: ScanResult, usage: Usa
             catalog.details(d.key)
         except Exception as e:
             log(f"{d.key} ayrıntısı alınamadı ({type(e).__name__}), eldeki açıklamayla değerlendiriliyor")
-    log(f"{len(chosen)} veri seti değerlendiriliyor")
-    try:
-        categories = {d.key: cats for d, cats in result.found}
-        result.evaluations = evaluate(client, cfg, chosen, categories, usage)
-        for key, e in result.evaluations.items():
-            # Modelin sınıflaması anahtar kelimeden iyidir; boş bıraktığı eksende anahtar kelime kalır.
-            result.labels.setdefault(key, {}).update({axis: v for axis, v in e.labels.items() if v})
-    except (ModelError, anthropic.APIError) as e:
-        result.model_error = str(e)
+    return chosen

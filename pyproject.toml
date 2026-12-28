@@ -9,10 +9,11 @@ description = "Açık bilimsel veri setlerini her gün tarayan ve akademik olara
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
-dependencies = ["anthropic>=2.2.0", "httpx>=0.27", "pydantic>=2.7", "PyYAML>=6.0"]
+dependencies = ["httpx>=0.27", "pydantic>=2.7", "PyYAML>=6.0"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+api = ["anthropic>=2.2.0"]
+dev = ["pytest>=8", "anthropic>=2.2.0"]
 
 [project.scripts]
 scout = "dataset_scout.cli:main"

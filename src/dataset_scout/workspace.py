@@ -1,0 +1,126 @@
+"""Claude Code akışının durumu: her adım ayrı bir komut olduğu için ara sonuçlar diskte tutulur."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import asdict
+from datetime import date
+from pathlib import Path
+
+from .literature import Paper
+from .models import Dataset, parse_date
+from .research import Session
+from .scan import ScanResult
+from .triage import Evaluation
+
+
+def slugify(text: str) -> str:
+    text = text.lower().replace("i̇", "i").translate(str.maketrans("çğıöşü", "cgiosu"))
+    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")[:50].strip("-") or "rapor"
+
+
+def _dump(d: Dataset) -> dict:
+    row = asdict(d)
+    row["date"] = d.date.isoformat()
+    row["version_date"] = d.version_date.isoformat() if d.version_date else None
+    return row
+
+
+def _load(row: dict) -> Dataset:
+    return Dataset(**row | {"date": parse_date(row["date"]), "version_date": parse_date(row["version_date"])})
+
+
+def _write(path: Path, data: dict) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+
+
+@contextmanager
+def locked(folder: Path) -> Iterator[None]:
+    """Aynı anda verilen komutlar sıraya girer; yoksa birbirlerinin sonucunu ezerler. Kilit işlem bitince kendiliğinden kalkar."""
+    folder.mkdir(parents=True, exist_ok=True)
+    with open(folder / ".lock", "w") as f:
+        if os.name == "nt":
+            import msvcrt
+            import time
+
+            while True:
+                try:
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    time.sleep(0.2)
+        else:
+            import fcntl
+
+            fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def save_session(path: Path, goal: str, s: Session) -> None:
+    _write(
+        path,
+        {
+            "goal": goal,
+            "today": s.today.isoformat(),
+            "recent_months": s.cfg.ask.recent_months,
+            "datasets": [_dump(d) for d in s.catalog.seen.values()],
+            "papers": [asdict(p) for p in s.literature.papers.values()],
+            "read": sorted(s.read),
+            "source_problems": s.source_problems,
+            "rejections": s.rejections,
+        },
+    )
+
+
+def load_session(path: Path, cfg, catalog, literature, log) -> tuple[str, Session]:
+    if not path.exists():
+        raise ValueError(f"Oturum bulunamadı: {path.stem}. Önce `start` ile aç.")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    cfg.ask.recent_months = data["recent_months"]
+    s = Session(cfg, catalog, literature, parse_date(data["today"]), log)
+    catalog.seen = {d.key: d for d in map(_load, data["datasets"])}
+    literature.papers = {p["ref"]: Paper(**p) for p in data["papers"]}
+    s.read, s.source_problems, s.rejections = set(data["read"]), data["source_problems"], data["rejections"]
+    return data["goal"], s
+
+
+class Pending:
+    """Bulunmuş ama henüz yayımlanmamış günlük tarama."""
+
+    def __init__(self, path: Path, today: date, result: ScanResult, chosen: list[str]):
+        self.path, self.today, self.result, self.chosen = path, today, result, chosen
+
+    def save(self) -> None:
+        r = self.result
+        _write(
+            self.path,
+            {
+                "today": self.today.isoformat(),
+                "found": [[_dump(d), cats] for d, cats in r.found],
+                "problems": r.problems,
+                "labels": r.labels,
+                "evaluations": [e.model_dump() for e in r.evaluations.values()],
+                "chosen": self.chosen,
+            },
+        )
+
+    @classmethod
+    def load(cls, path: Path) -> Pending:
+        if not path.exists():
+            raise ValueError("Bekleyen tarama yok. Önce `collect` çalıştır.")
+        data = json.loads(path.read_text(encoding="utf-8"))
+        evaluations = [Evaluation.model_validate(e) for e in data["evaluations"]]
+        result = ScanResult(
+            [(_load(d), cats) for d, cats in data["found"]], data["problems"], {e.key: e for e in evaluations}, labels=data["labels"]
+        )
+        return cls(path, parse_date(data["today"]), result, data["chosen"])
+
+    def waiting(self) -> list[Dataset]:
+        by_key = {d.key: d for d, _ in self.result.found}
+        return [by_key[k] for k in self.chosen if k not in self.result.evaluations]

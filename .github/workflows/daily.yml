@@ -1,4 +1,6 @@
-name: Günlük tarama
+# İsteğe bağlı: API anahtarıyla, Claude Code olmadan günlük tarama.
+# ANTHROPIC_API_KEY secret'ı yoksa hiçbir şey yapmaz (bkz. README, "Her gün kendiliğinden").
+name: Günlük tarama (API)
 
 on:
   schedule:
@@ -12,7 +14,21 @@ permissions:
 concurrency: daily-scan
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      has_key: ${{ steps.key.outputs.has_key }}
+    steps:
+      - id: key
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          echo "has_key=$([ -n "$KEY" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          [ -n "$KEY" ] || echo "::notice::ANTHROPIC_API_KEY yok, tarama atlandı."
+
   scan:
+    needs: check
+    if: needs.check.outputs.has_key == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -21,7 +37,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install .
+      - run: pip install ".[api]"
 
       - name: Tara ve değerlendir
         id: scan
@@ -31,12 +47,7 @@ jobs:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
         run: |
-          args=()
-          if [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "::warning::ANTHROPIC_API_KEY yok; veri setleri değerlendirilmeden listelenecek."
-            args+=(--no-llm)
-          fi
-          report=$(scout scan "${args[@]}")
+          report=$(scout scan)
           echo "report=$report" >> "$GITHUB_OUTPUT"
 
       - name: Raporu kaydet
