@@ -121,6 +121,7 @@ api.openalex.org
 s3.amazonaws.com
 prod-dcd-datasets-public-files-eu-west-1.s3.eu-west-1.amazonaws.com
 ndownloader.figshare.com
+44c1cec316ec56bca76dfd65d2882b20.r2.cloudflarestorage.com
 us.aws.cdn.hf.co
 ```
 
