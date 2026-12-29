@@ -40,6 +40,8 @@ You can add what you have in mind: `/check-usability PTB-XL for training an arrh
 
 Each of these takes about 5-15 minutes, because it reads the files and the papers.
 
+Unedited reports from real runs: [usability of PTB-XL](examples/check-usability-PTB-XL.tr.md) (asked in Turkish), [history of BUS-BRA](examples/check-history-BUS-BRA.md), [ideas for a dementia EEG dataset](examples/create-idea-dementia-EEG.md).
+
 You can also just ask in plain words. **Write in your own language and the report comes in that language.** Fixed headings are available in English and Turkish; for other languages the headings stay in English.
 
 The required packages are installed into `.venv` on the first run. Reports are written to `reports/`.

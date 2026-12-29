@@ -40,6 +40,8 @@ Aklındakini de ekleyebilirsin: `/check-usability PTB-XL aritmi sınıflandırma
 
 Her biri dosyaları ve makaleleri okuduğu için yaklaşık 5-15 dakika sürer.
 
+Gerçek denemelerden çıkan, içeriği değiştirilmemiş raporlar: [PTB-XL'in kullanılabilirliği](examples/check-usability-PTB-XL.tr.md), [BUS-BRA'nın tarihçesi](examples/check-history-BUS-BRA.md) (İngilizce), [demans EEG'si için fikirler](examples/create-idea-dementia-EEG.md) (İngilizce).
+
 Komut yerine düz cümleyle de sorabilirsin. **Hangi dilde yazarsan rapor o dilde gelir.** Sabit başlıklar İngilizce ve Türkçe var; diğer dillerde başlıklar İngilizce kalır. Gerekli paketler ilk çalıştırmada `.venv` klasörüne kurulur. Raporlar `reports/` altına yazılır.
 
 Claude masaüstü uygulamasında veya [claude.ai/code](https://claude.ai/code)'da da çalışır. Bulutta önce [ağ iznini](#bulutta-ağ-izni) açman gerekir.
