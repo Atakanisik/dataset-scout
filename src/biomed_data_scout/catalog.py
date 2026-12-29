@@ -44,6 +44,8 @@ class Catalog:
                 return found, str(e)
             except Exception as e:  # one broken source must not stop the others
                 why = f"{type(e).__name__}: {str(e).splitlines()[0][:200] if str(e) else ''}"
+                if isinstance(e, httpx.HTTPStatusError):  # the default message is mostly the query URL
+                    why = f"HTTP {e.response.status_code} {e.response.reason_phrase}"
                 if isinstance(e, httpx.TransportError) or (isinstance(e, httpx.HTTPStatusError) and e.response.status_code in RETRY):
                     self.down[source.name] = why
                 return found, why
