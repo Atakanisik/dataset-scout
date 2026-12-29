@@ -265,6 +265,32 @@ def peek(s: Session, key: str, path: str) -> str:
     return _show(out)
 
 
+def measure(s: Session, key: str, path: str, other: str | None, column: str | None, by: str | None, person: str | None, split: str | None) -> str:
+    """Counts labels in a table, or checks whether people are kept apart by a ready-made split."""
+    d = _dataset(s, key)
+    source = s.catalog.source(d.source)
+    if not column and not (person and split):
+        raise ValueError("Give --count COLUMN, or --person COLUMN with --split COLUMN.")
+    s.log(f"measuring: {path}")
+    try:
+        found = source.files(d)
+        rows = datafiles.table(path, *(first := datafiles.read(s.catalog.http, found, path)))
+        cut = first[1]
+        if other:
+            second = datafiles.read(s.catalog.http, found, other)
+            rows, cut = datafiles.join(rows, datafiles.table(other, *second)), cut or second[1]
+    except (SourceUnavailable, httpx.HTTPError) as e:
+        return _closed(e)
+    out: dict = {"path": path, "rows": len(rows)} | ({"note": "Only the first part of the table was read."} if cut else {})
+    if column:
+        out["labels"] = datafiles.count(rows, column, by, person)
+    if person and split:
+        out["overlap"] = datafiles.overlap(rows, person, split)
+    s.evidence["measures"].setdefault(key, []).append(out)
+    s.evidence["contents"][f"{key} {path} {column} {split}"] = _show(out)
+    return _show(out)
+
+
 def used_by(s: Session, key: str, names: list[str], sort: str, limit: int, from_year: int | None) -> str:
     d = _dataset(s, key)
     s.log(f"searching papers that use: {', '.join(names) or d.title}")

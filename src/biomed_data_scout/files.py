@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import csv
 import io
 import re
@@ -165,6 +166,76 @@ def _number(value: str) -> float | None:
         return float(value)
     except ValueError:
         return None
+
+
+def table(path: str, data: bytes, cut: bool) -> list[dict[str, str]]:
+    if not path.lower().endswith(TABLES):
+        raise ValueError(f"{path} is not a table.")
+    rows = _rows(path, data, cut)
+    return [dict(zip(rows[0], (v.strip() for v in r))) for r in rows[1:]] if rows else []
+
+
+def join(rows: list[dict], other: list[dict]) -> list[dict]:
+    """Adds the columns of `other`, matched on the first column name that both have and that is unique in `other`."""
+    for name in rows[0] if rows and other else []:
+        index = {r.get(name): r for r in other}
+        if name in other[0] and len(index) == len(other):
+            return [index.get(r.get(name), {}) | r for r in rows]
+    raise ValueError("The two tables share no column that identifies the rows of the second one.")
+
+
+def _column(rows: list[dict], name: str) -> str:
+    if rows and name not in rows[0]:
+        raise ValueError(f"No column {name!r}. Columns: {', '.join(rows[0])}")
+    return name
+
+
+def _labels(cell: str) -> list[str]:
+    """One cell may hold several labels: "{'AFIB': 100, 'PVC': 0}", "['a', 'b']" or "a;b"."""
+    if cell.lower() in MISSING:
+        return ["(missing)"]
+    if cell[0] in "{[(":
+        try:
+            value = ast.literal_eval(cell)
+        except (ValueError, SyntaxError, MemoryError, RecursionError):
+            return [cell]
+        if isinstance(value, (dict, list, tuple, set)):
+            return [str(v) for v in value] or ["(none)"]
+    return [v.strip() for v in re.split(r"[;|]", cell) if v.strip()] or [cell]
+
+
+def count(rows: list[dict], column: str, by: str | None = None, person: str | None = None) -> dict:
+    """Rows per label, split by another column, and how many different people each label comes from."""
+    for name in filter(None, (column, by, person)):
+        _column(rows, name)
+    total, split, people = Counter(), {}, {}
+    for r in rows:
+        for label in set(_labels(r[column])):
+            total[label] += 1
+            if by:
+                split.setdefault(label, Counter())[r.get(by, "")] += 1
+            if person:
+                people.setdefault(label, set()).add(r.get(person, ""))
+    out = []
+    for label, n in total.most_common(80):
+        row = {"label": label[:80], "rows": n}
+        if person:
+            row["people"] = len(people[label])
+        if by:
+            row["by"] = dict(sorted(split[label].items())[:30])
+        out.append(row)
+    return {"count": column, "by": by, "person": person, "labels": len(total), "counts": out}
+
+
+def overlap(rows: list[dict], person: str, split: str) -> dict:
+    """Whether the same person appears on both sides of a ready-made split."""
+    _column(rows, person), _column(rows, split)
+    parts: dict[str, set] = {}
+    for r in rows:
+        if r.get(person, "").lower() not in MISSING:
+            parts.setdefault(r[person], set()).add(r.get(split, ""))
+    shared = [p for p, v in parts.items() if len(v) > 1]
+    return {"person": person, "split": split, "people": len(parts), "parts": len(set().union(*parts.values())) if parts else 0, "in_several_parts": len(shared), "examples": shared[:5]}
 
 
 def profile(rows: list[list[str]]) -> dict:

@@ -171,6 +171,23 @@ def test_binary_files_and_archives_are_refused_before_download(scout):
     assert "not a text file" in scout("peek", "-s", "mini", "physionet:mini", "data.zip!d/a.png")[1]
 
 
+def test_labels_in_one_cell_are_counted_with_their_people():
+    text = "id,p,codes,fold\n1,a,\"{'AF': 100, 'PVC': 0}\",1\n2,a,\"{'AF': 50}\",2\n3,b,{},1\n4,,AF;SR,1\n"
+    rows = files.table("x.csv", text.encode(), False)
+    out = {c["label"]: c for c in files.count(rows, "codes", "fold", "p")["counts"]}
+    assert out["AF"] == {"label": "AF", "rows": 3, "people": 2, "by": {"1": 2, "2": 1}} and out["PVC"]["rows"] == 1 and out["(none)"]["rows"] == 1
+    assert files.overlap(rows, "p", "fold") | {"examples": []} == {"person": "p", "split": "fold", "people": 2, "parts": 2, "in_several_parts": 1, "examples": []}
+    with pytest.raises(ValueError, match="No column 'x'"):
+        files.count(rows, "x")
+
+
+def test_split_is_checked_across_two_tables():
+    folds, meta = [{"ID": "1", "fold": "1"}, {"ID": "2", "fold": "2"}], [{"ID": "2", "Case": "c"}, {"ID": "1", "Case": "c"}]
+    assert files.overlap(files.join(folds, meta), "Case", "fold")["in_several_parts"] == 1
+    with pytest.raises(ValueError, match="share no column"):
+        files.join(folds, [{"other": "1"}])
+
+
 def usability(**changes):
     scores = [{"dimension": d, "score": 2, "basis": "record", "reason": "ok"} for d in dossier.DIMENSIONS]
     scores[0] |= {"score": None}
@@ -198,7 +215,9 @@ def test_usability_flow(scout):
     scout("files", "-s", "mini", "physionet:mini", "--inside", "data.zip")
     scout("peek", "-s", "mini", "physionet:mini", "README.txt")
     scout("peek", "-s", "mini", "physionet:mini", "labels.csv")
+    scout("measure", "-s", "mini", "physionet:mini", "labels.csv", "--count", "label", "--person", "patient_id", "--split", "label")
     code, text = scout.submit("mini", files_based)
+    assert "`label` (satır/kişi): NSR 30/20, AF 10/10" in text and "20 kişi, birden fazla bölümde olan: 10" in text
     assert code == 0 and "**Karar: dikkatle kullanılabilir** · kalite 14/21" in text and "değerlendirilemedi" in text
     assert "`labels.csv`: 40 satır, 3 sütun" in text and "age 20.0%" in text and "fazladan birebir aynı dosya: 1" in text
 
@@ -219,6 +238,15 @@ def test_unfounded_usability_report_is_sent_back(scout, changes, problem):
     scout("open", "-s", "mini", "physionet:mini")
     code, out = scout.submit("mini", usability(**changes))
     assert code == 1 and problem in out
+
+
+def test_session_of_an_earlier_version_still_opens(scout, tmp_path):
+    scout("start", "mini")
+    path = tmp_path / "d/work/mini.session.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    del data["kind"], data["evidence"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert scout("open", "-s", "mini", "physionet:mini")[0] == 0
 
 
 def history(**study):

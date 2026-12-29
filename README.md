@@ -38,6 +38,8 @@ Already have a dataset in mind? Give its link, DOI or name:
 
 You can add what you have in mind: `/check-usability PTB-XL for training an arrhythmia classifier`, `/create-idea PTB-XL at master's thesis level`.
 
+Each of these takes about 10-15 minutes, because it reads the files and the papers.
+
 You can also just ask in plain words. **Write in your own language and the report comes in that language.** Fixed headings are available in English and Turkish; for other languages the headings stay in English.
 
 The required packages are installed into `.venv` on the first run. Reports are written to `reports/`.
@@ -57,7 +59,7 @@ Usage counts toward your own Claude plan's limits. On busy days you can cap it w
 **It scans for what is new.** It finds new datasets in the categories of `config.yaml`, scores them out of 12, puts those worth working on first and arranges the rest by category. A dataset is reported only once.
 
 **It examines a single dataset.**
-- *Usability:* scores eight dimensions such as label quality, scale and leakage safety, and says for each whether it was seen in the files or only stated by the source. Missing values, duplicates, class counts and recordings per person are measured from the metadata tables; large archives are looked into without downloading them.
+- *Usability:* scores eight dimensions such as label quality, scale and leakage safety, and says for each whether it was seen in the files or only stated by the source. Missing values, duplicates, class counts, recordings per person and whether a supplied split keeps people apart are measured from the metadata tables; large archives are looked into without downloading them.
 - *History:* versions, the studies that used it with their questions and findings, where results conflict, and what nobody seems to have asked.
 - *Ideas:* works as an expert in biomedical and electrical engineering, signal and image processing and AI. Every idea comes with its mechanism, method, evaluation, closest work, risks and a first step. Ideas that turned out to exist already are listed too.
 

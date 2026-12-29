@@ -179,6 +179,11 @@ def cmd_peek(args, cfg: Config) -> int:
     return _step(args, cfg, lambda s, _: print(dossier.peek(s, args.key, args.path)) or 0)
 
 
+def cmd_measure(args, cfg: Config) -> int:
+    given = (args.key, args.path, args.join, args.count, args.by, args.person, args.split)
+    return _step(args, cfg, lambda s, _: print(dossier.measure(s, *given)) or 0)
+
+
 def cmd_cited_by(args, cfg: Config) -> int:
     return _step(args, cfg, lambda s, _: print(dossier.cited_by(s, args.ref, args.sort, args.limit, args.query)) or 0)
 
@@ -389,6 +394,14 @@ def main(argv: list[str] | None = None) -> int:
     s = step("peek", "read a text file or measure a table (csv, tsv, xlsx)", cmd_peek)
     s.add_argument("key")
     s.add_argument("path", help="path from files; inside an archive: data.zip!folder/labels.csv")
+    s = step("measure", "count labels in a table, or check that a split keeps people apart", cmd_measure)
+    s.add_argument("key")
+    s.add_argument("path")
+    s.add_argument("--count", metavar="COLUMN", help="rows per label; cells holding several labels are taken apart")
+    s.add_argument("--by", metavar="COLUMN", help="split the counts by this column, e.g. the fold")
+    s.add_argument("--person", metavar="COLUMN", help="column identifying the person")
+    s.add_argument("--split", metavar="COLUMN", help="with --person: is anyone in more than one part of this split?")
+    s.add_argument("--join", metavar="PATH", help="another table with the missing column, matched on a shared id")
     step("submit", "check and write the report", cmd_submit).add_argument("file", type=Path)
 
     s = sub.add_parser("collect", help="collect new datasets for assessment")

@@ -71,11 +71,11 @@ def _measured(s: Session, d: Dataset, t: Translate) -> list[str]:
     """Figures computed by the program from the files themselves."""
     listings, tables = s.evidence["files"].get(d.key, {}), s.evidence["tables"].get(d.key, {})
     lines = [f"## {t('Measured from the files')}", ""]
-    if not listings and not tables:
+    if not listings and not tables and not s.evidence["measures"].get(d.key):
         return lines + [t("The files could not be opened; everything above rests on the description and the literature."), ""]
     for where, x in listings.items():
         kinds = ", ".join(f"{n} {safe(k)}" for k, n in list(x["by_type"].items())[:8])
-        parts = [f"{x['files']} {t('files')} ({kinds})"]
+        parts = [f"{x['files']} {t('files')}" + (f" ({kinds})" if kinds else "")]
         if x["folders"]:
             parts.append(f"{x['folders']} {t('folders')}")
         if x["total_bytes"]:
@@ -96,7 +96,21 @@ def _measured(s: Session, d: Dataset, t: Translate) -> list[str]:
         for p in x.get("rows_per_person", [])[:2]:
             parts.append(f"{safe(p['column'])}: {p['distinct']} {t('distinct')}, {t('at most')} {p['max_rows_per_value']} {t('rows each')}")
         lines.append(f"- `{path}`: {' · '.join(parts)}")
-    return lines + [""]
+    return lines + _measures(s, d, t) + [""]
+
+
+def _measures(s: Session, d: Dataset, t: Translate) -> list[str]:
+    lines = []
+    for x in s.evidence["measures"].get(d.key, []):
+        part = f" ({t('only the first part was read')})" if "note" in x else ""
+        if labels := x.get("labels"):
+            shown = ", ".join(f"{safe(c['label'])} {c['rows']}" + (f"/{c['people']}" if "people" in c else "") for c in labels["counts"][:25])
+            unit = f"{t('rows')}/{t('people')}" if labels["person"] else t("rows")
+            more = " …" if labels["labels"] > 25 else ""
+            lines.append(f"- `{safe(labels['count'])}` ({unit}){part}: {shown}{more}")
+        if o := x.get("overlap"):
+            lines.append(f"- {t('Split by')} `{safe(o['split'])}`{part}: {o['people']} {t('people')}, {t('in more than one part')}: {o['in_several_parts']}")
+    return list(dict.fromkeys(lines))
 
 
 def _history(s: Session, r: History, d: Dataset, t: Translate) -> list[str]:
@@ -105,7 +119,10 @@ def _history(s: Session, r: History, d: Dataset, t: Translate) -> list[str]:
     lines += [f"## {t('Versions')}", ""]
     versions = s.evidence["versions"].get(d.key, [])
     lines += [f"- {v['date']}: {safe(v['version'])}" for v in versions] or [t("The source gives no version history.")]
-    lines += ["", safe(r.changes), "", f"## {t('Studies that used it')} ({len(r.studies)})", ""]
+    lines += ["", safe(r.changes), ""]
+    if measured := _measures(s, d, t):
+        lines += [f"## {t('Measured from the files')}", ""] + measured + [""]
+    lines += [ f"## {t('Studies that used it')} ({len(r.studies)})", ""]
     if not r.studies:
         lines += [t("No study using this dataset was found in the searches made."), ""]
     for x in sorted(r.studies, key=lambda x: (papers[x.ref].year or 9999) if x.ref in papers else 9999):

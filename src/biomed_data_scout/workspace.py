@@ -90,7 +90,8 @@ def load_session(path: Path, cfg, catalog, literature, log) -> tuple[str, Sessio
     catalog.seen = {d.key: d for d in map(_load, data["datasets"])}
     literature.papers = {p["ref"]: Paper(**p) for p in data["papers"]}
     s.read, s.source_problems, s.rejections = set(data["read"]), data["source_problems"], data["rejections"]
-    s.kind, s.evidence = data["kind"], data["evidence"]
+    # Sessions opened with an earlier version lack the newer fields.
+    s.kind, s.evidence = data.get("kind", s.kind), s.evidence | data.get("evidence", {})
     return data["goal"], s
 
 

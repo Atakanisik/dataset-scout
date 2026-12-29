@@ -38,6 +38,8 @@ Aklında belli bir veri seti varsa linkini, DOI'sini veya adını ver:
 
 Aklındakini de ekleyebilirsin: `/check-usability PTB-XL aritmi sınıflandırmak istiyorum`, `/create-idea PTB-XL yüksek lisans tezi düzeyinde`.
 
+Her biri dosyaları ve makaleleri okuduğu için yaklaşık 10-15 dakika sürer.
+
 Komut yerine düz cümleyle de sorabilirsin. **Hangi dilde yazarsan rapor o dilde gelir.** Sabit başlıklar İngilizce ve Türkçe var; diğer dillerde başlıklar İngilizce kalır. Gerekli paketler ilk çalıştırmada `.venv` klasörüne kurulur. Raporlar `reports/` altına yazılır.
 
 Claude masaüstü uygulamasında veya [claude.ai/code](https://claude.ai/code)'da da çalışır. Bulutta önce [ağ iznini](#bulutta-ağ-izni) açman gerekir.
@@ -55,7 +57,7 @@ Kullanım, senin Claude planının limitinden düşer. Çok kayıt çıkan günl
 **Yeni çıkanları tarar.** `config.yaml` içindeki kategorilerde yeni çıkan veri setlerini bulur, 12 puan üzerinden değerlendirir, çalışmaya değer olanları öne alıp kategorilere göre düzenler. Bir kez bildirilen veri seti yeniden bildirilmez.
 
 **Tek bir veri setini inceler.**
-- *Kullanılabilirlik:* Etiket kalitesi, ölçek, veri sızıntısına karşı güvenlik gibi sekiz boyutu puanlar; her birinin dosyalarda mı görüldüğünü yoksa yalnızca kaynağın beyanı mı olduğunu yazar. Eksik değerler, yinelenenler, sınıf sayıları ve kişi başına kayıt, tablolardan ölçülür. Büyük arşivlerin içine indirmeden bakılır.
+- *Kullanılabilirlik:* Etiket kalitesi, ölçek, veri sızıntısına karşı güvenlik gibi sekiz boyutu puanlar; her birinin dosyalarda mı görüldüğünü yoksa yalnızca kaynağın beyanı mı olduğunu yazar. Eksik değerler, yinelenenler, sınıf sayıları, kişi başına kayıt ve hazır bölmelerin aynı kişiyi iki tarafa koyup koymadığı tablolardan ölçülür. Büyük arşivlerin içine indirmeden bakılır.
 - *Tarihçe:* Sürümler, kullanan çalışmaların soruları ve bulguları, sonuçların çeliştiği yerler, kimsenin sormamış göründüğü sorular.
 - *Fikirler:* Biyomedikal ve elektrik-elektronik mühendisliği, sinyal ve görüntü işleme ve yapay zekâ uzmanı gibi çalışır. Her fikir dayandığı mekanizma, yöntem, değerlendirme, en yakın çalışma, riskler ve ilk adımla gelir. Zaten yapılmış olduğu anlaşılan fikirler de listelenir.
 
