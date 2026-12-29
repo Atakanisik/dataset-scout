@@ -11,7 +11,7 @@ An AI agent that scans open biomedical data repositories every day, tells you wh
 You need a Claude plan that includes Claude Code, and Python 3.11+ (or [uv](https://docs.astral.sh/uv/)).
 
 ```bash
-git clone https://github.com/Atakanisik/biomed-data-scout.git
+git clone https://github.com/Atakanisik/dataset-scout.git biomed-data-scout
 cd biomed-data-scout
 claude
 ```
@@ -75,7 +75,7 @@ The Python program in this repository does the searching and checking; Claude do
 - An idea is accepted only if the searches listed for its novelty were really run and the closest papers were opened.
 - Sources that could not be scanned are named in the report.
 
-**Its limits:** `/find-datasets` and `/daily-scan` read descriptions and abstracts, not the data files. `/check-usability` and `/create-idea` also read file lists, tables and text files, but not the signals or images themselves. Files behind an access agreement and papers without open full text stay closed to it. "Novel" means that nothing was found in the searches listed, not that nothing exists. The checks prevent invented sources but do not guarantee that an interpretation is right. Check the dataset and the citations yourself before starting a study.
+**Its limits:** `/find-datasets` and `/daily-scan` read descriptions and abstracts, not the data files. The three single-dataset commands also read file lists, tables and text files, but not the signals or images themselves. Files behind an access agreement and papers without open full text stay closed to it. "Novel" means that nothing was found in the searches listed, not that nothing exists. The checks prevent invented sources but do not guarantee that an interpretation is right. Check the dataset and the citations yourself before starting a study.
 
 ## Sources
 
@@ -117,9 +117,10 @@ www.ebi.ac.uk
 api.openalex.org
 ```
 
-To let `/check-usability` and `/create-idea` look into files, also add the servers that hold them:
+To let the single-dataset commands look into files, also add the servers that hold them:
 
 ```
+physionet-open.s3.amazonaws.com
 s3.amazonaws.com
 prod-dcd-datasets-public-files-eu-west-1.s3.eu-west-1.amazonaws.com
 ndownloader.figshare.com

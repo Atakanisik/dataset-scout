@@ -11,7 +11,7 @@ Açık bilimsel veri setlerini her gün tarayan, yenileri akademik ölçütlerle
 Gerekenler: Claude Code'u kapsayan bir Claude planı ve Python 3.11+ (ya da [uv](https://docs.astral.sh/uv/)).
 
 ```bash
-git clone https://github.com/Atakanisik/biomed-data-scout.git
+git clone https://github.com/Atakanisik/dataset-scout.git biomed-data-scout
 cd biomed-data-scout
 claude
 ```
@@ -73,7 +73,7 @@ Aramayı ve denetimi projedeki Python programı, okuyup değerlendirmeyi Claude 
 - Bir fikir, yenilik için listelenen aramalar gerçekten yapılmış ve en yakın makaleler açılmışsa kabul edilir.
 - Taranamayan kaynak raporda açıkça belirtilir.
 
-**Sınırları:** `/find-datasets` ve `/daily-scan` açıklamaları ve özetleri okur, veri dosyalarını açmaz. `/check-usability` ve `/create-idea` dosya listelerini, tabloları ve metin dosyalarını da okur ama sinyallerin ve görüntülerin kendisini incelemez. Erişim izni isteyen dosyalar ve tam metni açık olmayan makaleler ona da kapalıdır. "Yeni" demek, listelenen aramalarda bulunmadı demektir; hiç yapılmamış demek değildir. Bu denetimler uydurma kaynağı engeller ama yorumun doğruluğunu garanti etmez. Bir çalışmaya başlamadan önce veri setini ve atıfları kendin kontrol et.
+**Sınırları:** `/find-datasets` ve `/daily-scan` açıklamaları ve özetleri okur, veri dosyalarını açmaz. Tek veri seti inceleyen üç komut dosya listelerini, tabloları ve metin dosyalarını da okur ama sinyallerin ve görüntülerin kendisini incelemez. Erişim izni isteyen dosyalar ve tam metni açık olmayan makaleler ona da kapalıdır. "Yeni" demek, listelenen aramalarda bulunmadı demektir; hiç yapılmamış demek değildir. Bu denetimler uydurma kaynağı engeller ama yorumun doğruluğunu garanti etmez. Bir çalışmaya başlamadan önce veri setini ve atıfları kendin kontrol et.
 
 ## Kaynaklar
 
@@ -115,9 +115,10 @@ www.ebi.ac.uk
 api.openalex.org
 ```
 
-`/check-usability` ve `/create-idea` dosyaların içine bakabilsin diye, dosyaların durduğu sunucuları da ekle:
+Tek veri seti inceleyen komutlar dosyaların içine bakabilsin diye, dosyaların durduğu sunucuları da ekle:
 
 ```
+physionet-open.s3.amazonaws.com
 s3.amazonaws.com
 prod-dcd-datasets-public-files-eu-west-1.s3.eu-west-1.amazonaws.com
 ndownloader.figshare.com

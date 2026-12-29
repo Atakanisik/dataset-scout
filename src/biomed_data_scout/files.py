@@ -149,6 +149,9 @@ def _rows(path: str, data: bytes, cut: bool) -> list[list[str]]:
             raise ValueError(f"{path} is too large to read.")
         import openpyxl
 
+        with zipfile.ZipFile(io.BytesIO(data)) as z:  # a small file can unpack to gigabytes
+            if sum(i.file_size for i in z.infolist()) > 20 * MAX_BYTES:
+                raise ValueError(f"{path} is too large to read.")
         sheet = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True).worksheets[0]
         rows = [["" if v is None else str(v) for v in row] for row in sheet.iter_rows(values_only=True)]
         return [r for r in rows if any(r)]

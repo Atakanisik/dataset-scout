@@ -130,6 +130,20 @@ def test_table_profile_measures_what_matters():
     assert out["rows_per_person"] == [{"column": "patient_id", "distinct": 20, "max_rows_per_value": 2, "values_with_several_rows": 20}]
 
 
+def test_excel_table_is_read_unless_it_unpacks_too_large(monkeypatch):
+    import openpyxl
+
+    book, raw = openpyxl.Workbook(), io.BytesIO()
+    for row in (["id", "label"], [1, "AF"], [2, None]):
+        book.active.append(row)
+    book.save(raw)
+    out = files.describe("x.xlsx", raw.getvalue(), False)
+    assert out["rows"] == 2 and out["column_profiles"][1]["missing_percent"] == 50.0
+    monkeypatch.setattr(files, "MAX_BYTES", 10)
+    with pytest.raises(ValueError, match="too large"):
+        files.describe("x.xlsx", raw.getvalue(), False)
+
+
 def test_cut_table_drops_the_half_row_and_says_so():
     out = files.describe("x.csv", b"a,b\n1,2\n3,4\n5,", True)
     assert out["rows"] == 2 and "Only the first" in out["note"]
