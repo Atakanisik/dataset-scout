@@ -20,7 +20,7 @@ class OpenNeuro(Source):
         self._exhausted = False
 
     def _load_until(self, since: date | None) -> None:
-        """Kayıtlar yeniden eskiye geliyor; yalnızca gereken kadar sayfa çekilir."""
+        """Records come newest first; only as many pages as needed are fetched."""
         while not self._exhausted and not (since and self._items and self._items[-1].date < since):
             query = (
                 "query($after:String){datasets(first:100,after:$after,orderBy:{created:descending})"
@@ -29,10 +29,10 @@ class OpenNeuro(Source):
             body = {"query": query, "variables": {"after": self._cursor}}
             data = self.http.cached(f"openneuro-{self._pages}", lambda: self.http.post_json(self.URL, body))
             self._pages += 1
-            # Tek bir bozuk kayıt "errors" üretir ama kalanlar yine de gelir.
+            # A single broken record produces "errors", but the rest still arrives.
             page = (data.get("data") or {}).get("datasets")
             if not page:
-                raise RuntimeError(f"OpenNeuro yanıtı boş: {str(data.get('errors'))[:200]}")
+                raise RuntimeError(f"OpenNeuro returned nothing: {str(data.get('errors'))[:200]}")
             for edge in page["edges"]:
                 d = self._convert((edge or {}).get("node"))
                 if d:
@@ -76,5 +76,5 @@ class OpenNeuro(Source):
         data = self.http.post_json(self.URL, {"query": query, "variables": {"id": dataset.id}})
         snap = ((data.get("data") or {}).get("dataset") or {}).get("latestSnapshot") or {}
         dataset.description = f"{dataset.description} README: {clean_text(snap.get('readme')) or '[yok]'}"
-        dataset.extra["readme"] = "açıklamaya eklendi"
+        dataset.extra["readme"] = "added to the description"
         return dataset

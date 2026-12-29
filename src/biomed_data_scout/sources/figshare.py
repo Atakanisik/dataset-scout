@@ -7,8 +7,8 @@ from .base import Source, in_range
 class Figshare(Source):
     name = "figshare"
     URL = "https://api.figshare.com/v2/articles"
-    # Bu yayıncılar makaledeki her tablo ve şekli ayrı bir "veri seti" olarak yüklüyor.
-    # springernature burada bilerek yok: Scientific Data'nın gerçek veri setleri orada.
+    # These publishers upload every table and figure of a paper as a separate "dataset".
+    # springernature is left out on purpose: that is where the real datasets of Scientific Data are.
     ARTICLE_PARTS = ("plos.", "tandf.", "frontiersin.", "sage.", "wiley.", "karger.", "acs.", "aacr.", "rs.")
 
     def search(self, term, since, until, limit):

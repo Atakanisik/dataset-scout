@@ -14,19 +14,19 @@ from .sources import Source, SourceUnavailable
 @dataclass
 class SearchResult:
     datasets: list[Dataset]
-    # kaynak -> neden sonuç alınamadığı. Rapora yazılır; eksik tarama gizlenmez.
+    # source -> why it gave no result. Goes into the report; an incomplete scan is not hidden.
     problems: dict[str, str] = field(default_factory=dict)
-    # (kaynak, terim): sonuç sınırına dayanan, yani devamı olabilecek aramalar
+    # (source, term): searches that hit the result limit, so there may be more
     truncated: list[tuple[str, str]] = field(default_factory=list)
 
 
 class Catalog:
-    """Tüm kaynaklarda arar ve bu oturumda görülen kayıtları tutar."""
+    """Searches all sources and keeps the records seen in this session."""
 
     def __init__(self, sources: list[Source]):
         self.sources = sources
         self.seen: dict[str, Dataset] = {}
-        self.down: dict[str, str] = {}  # bu oturumda çöktüğü görülen kaynaklar yeniden beklenmez
+        self.down: dict[str, str] = {}  # sources found to be down in this session are not waited for again
 
     def search(self, terms: list[str], since: date | None, until: date | None, limit: int, only: list[str] | None = None) -> SearchResult:
         chosen = [s for s in self.sources if not only or s.name in only]
@@ -38,17 +38,17 @@ class Catalog:
             try:
                 source.truncated, source.warnings = [], []
                 for d in source.search_many(terms, since, until, limit):
-                    found.append(d)  # sonraki sayfada hata çıkarsa bulunanlar elde kalsın
+                    found.append(d)  # keep what was found if a later page fails
                 return found, "; ".join(source.warnings) or None
             except SourceUnavailable as e:
                 return found, str(e)
-            except Exception as e:  # bir kaynağın bozulması diğerlerini durdurmamalı
+            except Exception as e:  # one broken source must not stop the others
                 why = f"{type(e).__name__}: {str(e).splitlines()[0][:200] if str(e) else ''}"
                 if isinstance(e, httpx.TransportError) or (isinstance(e, httpx.HTTPStatusError) and e.response.status_code in RETRY):
                     self.down[source.name] = why
                 return found, why
 
-        # Kaynaklar paralel, tek kaynağa giden istekler sıralı: kimseye yüklenmiyoruz.
+        # Sources run in parallel, requests to one source in sequence, so nobody is overloaded.
         with ThreadPoolExecutor(max_workers=max(len(chosen), 1)) as pool:
             results = list(pool.map(run, chosen))
         problems = {s.name: error for s, (_, error) in zip(chosen, results) if error}

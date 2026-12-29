@@ -9,7 +9,7 @@ from ..models import Dataset, contains_term
 
 
 class SourceUnavailable(RuntimeError):
-    """Kaynak yapılandırılmamış (ör. API anahtarı yok)."""
+    """The source is not configured (e.g. no API key)."""
 
 
 class Source(ABC):
@@ -17,15 +17,15 @@ class Source(ABC):
 
     def __init__(self, http: Http):
         self.http = http
-        self.truncated: list[str] = []  # sınıra dayanan, yani devamı olabilecek aramalar
+        self.truncated: list[str] = []  # searches that hit the limit, so there may be more
         self.warnings: list[str] = []
 
     @abstractmethod
     def search(self, term: str, since: date | None, until: date | None, limit: int) -> list[Dataset]:
-        """`term` ile eşleşen, tarihi [since, until] aralığındaki veri setleri."""
+        """Datasets matching `term` with a date in [since, until]."""
 
     def search_many(self, terms: list[str], since: date | None, until: date | None, limit: int) -> Iterator[Dataset]:
-        """Terimlerin herhangi biriyle eşleşenler. OR destekleyen kaynaklar tek sorguda birleştirir."""
+        """Datasets matching any of the terms. Sources that support OR combine them in one query."""
         for term in terms:
             hits = self.search(term, since, until, limit)
             if len(hits) >= limit:
@@ -33,7 +33,7 @@ class Source(ABC):
             yield from hits
 
     def details(self, dataset: Dataset) -> Dataset:
-        """Açıklaması eksik gelen kaynaklarda kaydı tamamlar."""
+        """Completes the record for sources whose search omits the description."""
         return dataset
 
 
@@ -42,7 +42,7 @@ def in_range(d: Dataset, since: date | None, until: date | None) -> bool:
 
 
 def rank_locally(datasets: list[Dataset], term: str, limit: int) -> list[Dataset]:
-    """Arama ucu olmayan kaynaklar için: başlıkta geçenler önce, sonra yeniler."""
+    """For sources without a search endpoint: title matches first, then the newest."""
     hits = [d for d in datasets if contains_term(d.search_text, term)]
     hits.sort(key=lambda d: (contains_term(d.title, term), d.latest_date), reverse=True)
     return hits[:limit]

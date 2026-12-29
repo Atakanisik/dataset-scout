@@ -1,93 +1,96 @@
-# Taranacak kategoriler ve kaynaklar. Kendi alanına göre düzenle.
+# Categories and sources to scan. Edit them for your own field.
 #
-# queries : kaynakların arama motoruna gönderilen ifadeler (İngilizce yaz)
-# keywords: sonuç ancak başlık/açıklama/etiketlerinde bunlardan biri varsa kabul edilir
-#           (arama motorlarının getirdiği alakasız sonuçları eler)
-# context : isteğe bağlı; bunlardan en az biri de geçmeli ("X-ray" malzeme bilimini de getirir)
-# exclude : bunlardan biri geçiyorsa sonuç atılır
-# axes    : isteğe bağlı alt bölünmeler; rapor sırayla iç içe başlıklara ayrılır
+# queries : phrases sent to the sources' search engines (in English)
+# keywords: a result is accepted only if its title/description/tags contain one of these
+#           (drops unrelated hits that the search engines return)
+# context : optional; at least one of these must occur too ("X-ray" also brings in materials science)
+# exclude : a result containing any of these is dropped
+# axes    : optional subdivisions; the report nests its headings in this order
 #
-# Bir veri seti birden çok kategoriye uyarsa listede önce gelen kategorinin altında gösterilir.
+# A dataset that fits several categories is shown under the one listed first.
+
+# Language of reports when none is asked for (en, tr, de...). Claude Code normally uses the language you write in.
+language: en
 
 categories:
-  emg-hareket:
-    name: EMG ve hareket analizi
+  emg-movement:
+    name: EMG and movement
     queries: ["electromyography", "surface EMG", "gait analysis"]
     keywords: ["electromyogra", "emg", "semg", "gait", "muscle activ", "motor unit"]
-  ekg-kalp:
-    name: EKG ve kalp
+  ecg-heart:
+    name: ECG and heart
     queries: ["electrocardiogram", "ECG", "arrhythmia"]
     keywords: ["electrocardiogra", "ecg", "ekg", "arrhythmi", "heart rate variability", "atrial fibrillation"]
-  eeg-beyin:
-    name: EEG ve beyin sinyalleri
+  eeg-brain:
+    name: EEG and brain signals
     queries: ["electroencephalography", "EEG", "brain computer interface"]
     keywords: ["electroencephalogra", "eeg", "ieeg", "brain-computer", "brain computer", "seizure", "epilep"]
-  giyilebilir-ppg:
-    name: Giyilebilir sensörler ve PPG
+  wearables-ppg:
+    name: Wearables and PPG
     queries: ["photoplethysmography", "wearable sensor", "sleep staging"]
     keywords: ["photoplethysmogra", "ppg", "wearable", "smartwatch", "sleep stag", "polysomnogra"]
 
-  radyoloji:
-    name: Radyoloji
+  radiology:
+    name: Radiology
     queries:
       ["radiograph", "chest X-ray", "computed tomography", "CT scan", "magnetic resonance imaging", "MRI",
        "ultrasound", "echocardiography", "mammography", "PET/CT", "positron emission tomography", "radiology"]
-    keywords: 
+    keywords:
       ["radiograph", "x-ray", "xray", "computed tomography", "tomosynthesis", "ct", "cbct", "cta", "hrct", "mri", "fmri",
        "magnetic resonance", "ultrasound", "ultrasonograph", "sonograph", "echocardiogra", "mammogra",
        "positron emission", "pet/ct", "pet-ct", "pet/mr", "spect", "scintigra", "radiolog", "fluoroscop", "angiogra"]
-    context: 
+    context:
       ["patient", "clinical", "human", "participant", "volunteer", "medical", "disease", "diagnos", "tumor", "tumour",
        "cancer", "carcinoma", "lesion", "fracture", "radiolog", "healthy", "hospital", "surg"]
     exclude: ["x-ray diffraction", "xrd", "x-ray photoelectron", "x-ray fluorescence", "crystal structure", "synchrotron",
               "micro-ct", "microct", "micro-computed", "micro-tomograph", "fossil", "palaeo", "paleo", "new species", "taxonom"]
     axes:
-      - name: Modalite
+      - name: Modality
         values:
-          Röntgen: ["radiograph", "x-ray", "xray", "fluoroscop", "orthopantomogra"]
-          BT: ["computed tomography", "ct", "cbct", "cta", "hrct", "pet/ct", "pet-ct"]
-          MR: ["mri", "fmri", "mra", "magnetic resonance", "diffusion tensor", "pet/mr", "flair"]
-          Ultrason: ["ultrasound", "ultrasonograph", "sonograph", "sonogram", "echocardiogra", "doppler"]
-          Mamografi: ["mammogra", "tomosynthesis"]
-          Nükleer tıp: ["positron emission", "pet/ct", "pet-ct", "pet/mr", "pet imaging", "pet scan", "fdg", "spect", "scintigra"]
-      - name: Vücut bölgesi
+          X-ray: ["radiograph", "x-ray", "xray", "fluoroscop", "orthopantomogra"]
+          CT: ["computed tomography", "ct", "cbct", "cta", "hrct", "pet/ct", "pet-ct"]
+          MRI: ["mri", "fmri", "mra", "magnetic resonance", "diffusion tensor", "pet/mr", "flair"]
+          Ultrasound: ["ultrasound", "ultrasonograph", "sonograph", "sonogram", "echocardiogra", "doppler"]
+          Mammography: ["mammogra", "tomosynthesis"]
+          Nuclear medicine: ["positron emission", "pet/ct", "pet-ct", "pet/mr", "pet imaging", "pet scan", "fdg", "spect", "scintigra"]
+      - name: Body region
         values:
-          Baş ve beyin: ["brain", "cerebr", "crani", "head", "stroke", "glioma", "glioblastoma", "alzheimer", "intracranial", "neuroimag", "multiple sclerosis"]
-          Diş ve çene: ["dental", "tooth", "teeth", "panoramic", "mandib", "maxill", "orthopantomogra", "molar"]
-          Boyun ve tiroid: ["neck", "thyroid", "carotid", "larynx", "pharyn"]
-          Göğüs ve akciğer: ["chest", "lung", "thorac", "thorax", "pulmonary", "pneumon", "tubercul", "covid", "esophag"]
-          Kalp ve damar: ["cardiac", "heart", "coronary", "echocardiogra", "aort", "ventric", "myocard"]
-          Meme: ["breast", "mammogra"]
-          Karın: ["abdom", "liver", "hepat", "kidney", "renal", "pancrea", "spleen", "gastric", "stomach", "bowel", "colorectal", "gallbladder", "biliary"]
+          Head and brain: ["brain", "cerebr", "crani", "head", "stroke", "glioma", "glioblastoma", "alzheimer", "intracranial", "neuroimag", "multiple sclerosis"]
+          Teeth and jaw: ["dental", "tooth", "teeth", "panoramic", "mandib", "maxill", "orthopantomogra", "molar"]
+          Neck and thyroid: ["neck", "thyroid", "carotid", "larynx", "pharyn"]
+          Chest and lung: ["chest", "lung", "thorac", "thorax", "pulmonary", "pneumon", "tubercul", "covid", "esophag"]
+          Heart and vessels: ["cardiac", "heart", "coronary", "echocardiogra", "aort", "ventric", "myocard"]
+          Breast: ["breast", "mammogra"]
+          Abdomen: ["abdom", "liver", "hepat", "kidney", "renal", "pancrea", "spleen", "gastric", "stomach", "bowel", "colorectal", "gallbladder", "biliary"]
           Pelvis: ["pelvi", "prostat", "uter", "ovar", "bladder", "cervical cancer", "rectal", "fetal", "fetus", "obstetric"]
-          Omurga: ["spine", "spinal", "vertebra", "lumbar", "cervical spine", "scolio"]
-          Kol, bacak ve eklemler: ["knee", "hip", "shoulder", "wrist", "ankle", "hand", "foot", "elbow", "femur", "femoral", "cartilage", "musculoskeletal", "osteoarthritis"]
-          Tüm vücut: ["whole-body", "whole body", "total-body"]
-  patoloji:
-    name: Patoloji
+          Spine: ["spine", "spinal", "vertebra", "lumbar", "cervical spine", "scolio"]
+          Limbs and joints: ["knee", "hip", "shoulder", "wrist", "ankle", "hand", "foot", "elbow", "femur", "femoral", "cartilage", "musculoskeletal", "osteoarthritis"]
+          Whole body: ["whole-body", "whole body", "total-body"]
+  pathology:
+    name: Pathology
     queries: ["histopathology", "whole slide image", "digital pathology", "histology image", "immunohistochemistry", "cytology"]
     keywords: ["histopatholog", "whole slide", "whole-slide", "wsi", "digital patholog", "computational patholog", "hematoxylin", "haematoxylin",
                "h&e", "immunohistochem", "histolog", "cytolog", "cytopatholog", "tissue microarray", "biops"]
     context: ["image", "slide", "patch", "scan", "microscop"]
     exclude: ["new species", "taxonom", "nematode", "zebrafish"]
     axes:
-      - name: Doku tipi
+      - name: Tissue type
         values:
-          Meme: ["breast", "mammary"]
-          Akciğer ve plevra: ["lung", "pulmonary", "pleura", "mesotheliom"]
-          Kolon ve rektum: ["colon", "colorectal", "rectal", "rectum"]
-          Mide ve yemek borusu: ["gastric", "stomach", "esophag", "oesophag"]
-          Karaciğer, safra ve pankreas: ["liver", "hepat", "bile duct", "biliary", "pancrea"]
-          Prostat: ["prostat", "gleason"]
-          Böbrek ve mesane: ["kidney", "renal", "glomerul", "bladder", "urothel"]
-          Kadın üreme sistemi: ["cervix", "cervical", "pap smear", "ovar", "endometri", "uter"]
-          Deri: ["skin", "melanom", "dermal", "epiderm"]
-          Beyin ve sinir: ["brain", "gliom", "glioblastom", "mening", "neural tissue"]
-          Kan, kemik iliği ve lenf: ["blood", "bone marrow", "leukem", "leukaem", "lymphom", "lymph node"]
-          Baş, boyun ve tiroid: ["thyroid", "oral", "head and neck", "laryn", "saliv"]
-          Kemik ve yumuşak doku: ["bone", "sarcom", "soft tissue", "muscle", "cartilage"]
-  diger-goruntu:
-    name: Diğer tıbbi görüntüler
+          Breast: ["breast", "mammary"]
+          Lung and pleura: ["lung", "pulmonary", "pleura", "mesotheliom"]
+          Colon and rectum: ["colon", "colorectal", "rectal", "rectum"]
+          Stomach and esophagus: ["gastric", "stomach", "esophag", "oesophag"]
+          Liver, bile ducts and pancreas: ["liver", "hepat", "bile duct", "biliary", "pancrea"]
+          Prostate: ["prostat", "gleason"]
+          Kidney and bladder: ["kidney", "renal", "glomerul", "bladder", "urothel"]
+          Female reproductive system: ["cervix", "cervical", "pap smear", "ovar", "endometri", "uter"]
+          Skin: ["skin", "melanom", "dermal", "epiderm"]
+          Brain and nerve: ["brain", "gliom", "glioblastom", "mening", "neural tissue"]
+          Blood, bone marrow and lymph: ["blood", "bone marrow", "leukem", "leukaem", "lymphom", "lymph node"]
+          Head, neck and thyroid: ["thyroid", "oral", "head and neck", "laryn", "saliv"]
+          Bone and soft tissue: ["bone", "sarcom", "soft tissue", "muscle", "cartilage"]
+  other-imaging:
+    name: Other medical images
     queries: ["fundus", "optical coherence tomography", "dermoscopy", "skin lesion", "endoscopy", "colonoscopy", "surgical video", "wound image", "medical imaging"]
     keywords: ["fundus", "retina", "optical coherence tomograph", "dermoscop", "dermatoscop", "skin lesion", "endoscop", "colonoscop",
                "laparoscop", "capsule endoscopy", "surgical video", "wound", "medical imag", "biomedical imag", "ophthalm", "slit lamp"]
@@ -97,15 +100,15 @@ categories:
 sources: [physionet, openneuro, mendeley, zenodo, figshare, huggingface, datacite, kaggle]
 
 scan:
-  days: 14            # her gün son kaç güne bakılsın (geç indekslenenler kaçmasın diye 1'den büyük)
-  per_query_limit: 50 # kaynak başına, sorgu başına en fazla sonuç
-  max_evaluate: 60    # günde en fazla kaç veri seti modele değerlendirtilsin (maliyet sınırı)
+  days: 14            # how many days each scan looks back (more than 1, to catch late indexing)
+  per_query_limit: 50 # maximum results per source and query
+  max_evaluate: 60    # maximum datasets to assess per day (usage limit)
 
 ask:
-  recent_months: 6    # "yeni" sayılan süre
-  max_steps: 30       # agent'ın en fazla adım sayısı (maliyet sınırı)
+  recent_months: 6    # what counts as recent
+  max_steps: 30       # maximum steps of the agent, API only (cost limit)
 
-model:
+model:              # used only with an API key
   triage: claude-opus-5-6
   research: claude-opus-5-6
   triage_effort: medium   # low | medium | high | xhigh | max

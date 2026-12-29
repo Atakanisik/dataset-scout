@@ -17,13 +17,13 @@ class Strict(BaseModel):
 
 
 class Axis(Strict):
-    """Bir kategorinin alt bölünmesi, ör. "Modalite" → {BT: [...], MR: [...]}."""
+    """A subdivision of a category, e.g. "Modality" → {CT: [...], MRI: [...]}."""
 
     name: str
     values: dict[str, list[str]] = Field(min_length=1)
 
     def classify(self, d: Dataset) -> list[str]:
-        """Önce başlığa bakar: açıklamada adı geçen her organ veri setinin konusu değildir."""
+        """Looks at the title first: not every organ named in the description is what the dataset is about."""
         for text in (d.title, d.search_text):
             if hits := [v for v, words in self.values.items() if _any(text, words)]:
                 return hits
@@ -42,7 +42,7 @@ class Category(Strict):
         text = d.search_text
         if is_article(d.title) or not _any(text, self.keywords) or _any(text, self.exclude):
             return False
-        # Açıklaması olmayan kayıtta bağlam aranamaz; onu elemek yerine değerlendirmeye bırak.
+        # Context cannot be checked in a record without a description; leave it to the assessment instead of dropping it.
         return not self.context or len(d.description) < 60 or _any(text, self.context)
 
     def classify(self, d: Dataset) -> dict[str, list[str]]:
@@ -74,6 +74,7 @@ class Model(Strict):
 class Config(Strict):
     categories: dict[str, Category] = Field(min_length=1)
     sources: list[str] = Field(min_length=1)
+    language: str = Field("en", min_length=2)
     scan: Scan = Scan()
     ask: Ask = Ask()
     model: Model = Model()

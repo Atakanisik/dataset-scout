@@ -3,9 +3,9 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "dataset-scout"
+name = "biomed-data-scout"
 version = "0.1.0"
-description = "Açık bilimsel veri setlerini her gün tarayan ve akademik olarak değerlendiren araştırma agent'ı"
+description = "Research agent that scans open biomedical datasets daily, assesses them and proposes studies"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -16,10 +16,10 @@ api = ["anthropic>=2.2.0"]
 dev = ["pytest>=8", "anthropic>=2.2.0"]
 
 [project.scripts]
-scout = "dataset_scout.cli:main"
+scout = "biomed_data_scout.cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/dataset_scout"]
+packages = ["src/biomed_data_scout"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -5,14 +5,14 @@ from .base import Source, in_range
 
 
 class Mendeley(Source):
-    """Not: arama parametresi `query`. Yanlış parametre hata vermez, tüm arşivi döndürür."""
+    """Note: the search parameter is `query`. A wrong parameter gives no error but returns the whole archive."""
 
     name = "mendeley"
     URL = "https://data.mendeley.com/api/research-data/search"
     MAX_PAGES = 10
 
     def search(self, term, since, until, limit):
-        # Uç, tarihe göre sıralama veya süzme sunmuyor: sayfaları gezip burada süzüyoruz.
+        # The endpoint cannot sort or filter by date: go through the pages and filter here.
         out: list[Dataset] = []
         for page in range(1, self.MAX_PAGES + 1):
             data = self.http.get_json(self.URL, query=term, page=page, page_size=50)

@@ -13,7 +13,7 @@ RETRY = {429, 500, 502, 503, 504}
 
 
 class Http:
-    """Hız sınırına ve geçici hatalara saygılı, küçük bir HTTP istemcisi."""
+    """A small HTTP client that respects rate limits and retries transient errors."""
 
     def __init__(self, attempts: int = 3, max_wait: float = 20, transport: httpx.BaseTransport | None = None, cache: Path | None = None):
         self.cache = cache
@@ -22,7 +22,7 @@ class Http:
         self.client = httpx.Client(
             timeout=45,
             follow_redirects=True,
-            headers={"User-Agent": f"dataset-scout/{__version__}"},
+            headers={"User-Agent": f"biomed-data-scout/{__version__}"},
             transport=transport,
         )
 
@@ -32,7 +32,7 @@ class Http:
             try:
                 r = self.client.request(method, url, **kw)
             except httpx.TransportError as e:
-                # Zaman aşımını tekrar tekrar beklemek taramayı kilitler: bir kez daha dene, sonra bırak.
+                # Waiting for timeouts over and over would stall the scan: try once more, then give up.
                 if last or (isinstance(e, httpx.TimeoutException) and attempt >= 1):
                     raise
                 time.sleep(2**attempt)
@@ -49,7 +49,7 @@ class Http:
         raise AssertionError("unreachable")
 
     def cached(self, name: str, load: Callable[[], object], hours: float = 12):
-        """Tüm kataloğu indirmek zorunda kalan kaynaklar için; önbellek klasörü verilmemişse her seferinde indirir."""
+        """For sources that must download their whole catalogue; without a cache folder it downloads every time."""
         if self.cache is None:
             return load()
         path = self.cache / f"{name}.json"

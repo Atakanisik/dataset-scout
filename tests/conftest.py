@@ -6,12 +6,12 @@ import anthropic
 import httpx
 import pytest
 
-from dataset_scout.http import Http
+from biomed_data_scout.http import Http
 
 
 @pytest.fixture
 def fake_http():
-    """fn(request) -> dict | httpx.Response ile çalışan, ağa çıkmayan Http."""
+    """Http that answers with fn(request) -> dict | httpx.Response and never touches the network."""
 
     def make(fn, **kw):
         def handler(request):
@@ -25,7 +25,7 @@ def fake_http():
 
 @pytest.fixture
 def fake_claude():
-    """Sırayla verilen yanıtları döndüren yerel bir Messages API'si. (client, gelen istekler) döndürür."""
+    """A local Messages API that returns the given replies in order. Returns (client, received requests)."""
     servers = []
 
     def make(replies):
@@ -69,11 +69,11 @@ def fake_claude():
 
 @pytest.fixture
 def cfg():
-    from dataset_scout.config import Config
+    from biomed_data_scout.config import Config
 
     return Config.model_validate(
         {
-            "categories": {"ekg": {"name": "EKG", "queries": ["ECG"], "keywords": ["ecg"], "exclude": ["canine"]}},
+            "categories": {"ecg": {"name": "ECG", "queries": ["ECG"], "keywords": ["ecg"], "exclude": ["canine"]}},
             "sources": ["physionet"],
         }
     )

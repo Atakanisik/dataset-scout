@@ -1,4 +1,4 @@
-"""Claude Code akışının durumu: her adım ayrı bir komut olduğu için ara sonuçlar diskte tutulur."""
+"""State of the Claude Code flow: each step is a separate command, so intermediate results are kept on disk."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from .triage import Evaluation
 
 def slugify(text: str) -> str:
     text = text.lower().replace("i̇", "i").translate(str.maketrans("çğıöşü", "cgiosu"))
-    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")[:50].strip("-") or "rapor"
+    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")[:50].strip("-") or "report"
 
 
 def _dump(d: Dataset) -> dict:
@@ -42,7 +42,7 @@ def _write(path: Path, data: dict) -> None:
 
 @contextmanager
 def locked(folder: Path) -> Iterator[None]:
-    """Aynı anda verilen komutlar sıraya girer; yoksa birbirlerinin sonucunu ezerler. Kilit işlem bitince kendiliğinden kalkar."""
+    """Commands given at the same time wait their turn, or they would overwrite each other's results. The lock goes away when the process ends."""
     folder.mkdir(parents=True, exist_ok=True)
     with open(folder / ".lock", "w") as f:
         if os.name == "nt":
@@ -69,6 +69,7 @@ def save_session(path: Path, goal: str, s: Session) -> None:
             "goal": goal,
             "today": s.today.isoformat(),
             "recent_months": s.cfg.ask.recent_months,
+            "language": s.cfg.language,
             "datasets": [_dump(d) for d in s.catalog.seen.values()],
             "papers": [asdict(p) for p in s.literature.papers.values()],
             "read": sorted(s.read),
@@ -80,9 +81,9 @@ def save_session(path: Path, goal: str, s: Session) -> None:
 
 def load_session(path: Path, cfg, catalog, literature, log) -> tuple[str, Session]:
     if not path.exists():
-        raise ValueError(f"Oturum bulunamadı: {path.stem}. Önce `start` ile aç.")
+        raise ValueError(f"Session not found: {path.name.removesuffix('.session.json')}. Open one with `start` first.")
     data = json.loads(path.read_text(encoding="utf-8"))
-    cfg.ask.recent_months = data["recent_months"]
+    cfg.ask.recent_months, cfg.language = data["recent_months"], data["language"]
     s = Session(cfg, catalog, literature, parse_date(data["today"]), log)
     catalog.seen = {d.key: d for d in map(_load, data["datasets"])}
     literature.papers = {p["ref"]: Paper(**p) for p in data["papers"]}
@@ -91,10 +92,10 @@ def load_session(path: Path, cfg, catalog, literature, log) -> tuple[str, Sessio
 
 
 class Pending:
-    """Bulunmuş ama henüz yayımlanmamış günlük tarama."""
+    """A daily scan that was collected but not yet published."""
 
-    def __init__(self, path: Path, today: date, result: ScanResult, chosen: list[str]):
-        self.path, self.today, self.result, self.chosen = path, today, result, chosen
+    def __init__(self, path: Path, today: date, result: ScanResult, chosen: list[str], language: str):
+        self.path, self.today, self.result, self.chosen, self.language = path, today, result, chosen, language
 
     def save(self) -> None:
         r = self.result
@@ -107,19 +108,20 @@ class Pending:
                 "labels": r.labels,
                 "evaluations": [e.model_dump() for e in r.evaluations.values()],
                 "chosen": self.chosen,
+                "language": self.language,
             },
         )
 
     @classmethod
     def load(cls, path: Path) -> Pending:
         if not path.exists():
-            raise ValueError("Bekleyen tarama yok. Önce `collect` çalıştır.")
+            raise ValueError("No scan is waiting. Run `collect` first.")
         data = json.loads(path.read_text(encoding="utf-8"))
         evaluations = [Evaluation.model_validate(e) for e in data["evaluations"]]
         result = ScanResult(
             [(_load(d), cats) for d, cats in data["found"]], data["problems"], {e.key: e for e in evaluations}, labels=data["labels"]
         )
-        return cls(path, parse_date(data["today"]), result, data["chosen"])
+        return cls(path, parse_date(data["today"]), result, data["chosen"], data["language"])
 
     def waiting(self) -> list[Dataset]:
         by_key = {d.key: d for d, _ in self.result.found}

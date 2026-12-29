@@ -7,7 +7,7 @@ from .base import Source, SourceUnavailable, in_range
 
 
 class Kaggle(Source):
-    """Kaggle listesi yalnızca son güncelleme tarihini verir; ilk yayın tarihi bilinmez."""
+    """Kaggle's list only gives the date of the last update; the first publication date is unknown."""
 
     name = "kaggle"
     URL = "https://www.kaggle.com/api/v1/datasets/list"
@@ -19,11 +19,11 @@ class Kaggle(Source):
         user, key = os.environ.get("KAGGLE_USERNAME"), os.environ.get("KAGGLE_KEY")
         if user and key:
             return {"auth": (user, key)}
-        raise SourceUnavailable("Kaggle anahtarı yok (KAGGLE_API_TOKEN veya KAGGLE_USERNAME + KAGGLE_KEY)")
+        raise SourceUnavailable("no Kaggle key (KAGGLE_API_TOKEN or KAGGLE_USERNAME + KAGGLE_KEY)")
 
     def search(self, term, since, until, limit):
         auth, out = self._auth(), []
-        # since varsa en yenilerden, yoksa en alakalılardan başla.
+        # With since, start from the newest; otherwise from the most relevant.
         sort = "updated" if since else "hottest"
         for page in range(1, self.MAX_PAGES + 1):
             rows = self.http.request("GET", self.URL, params={"search": term, "sortBy": sort, "page": page}, **auth).json()

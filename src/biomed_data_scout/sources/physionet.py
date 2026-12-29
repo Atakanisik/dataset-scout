@@ -7,7 +7,7 @@ from .base import Source, in_range, rank_locally
 
 
 class PhysioNet(Source):
-    """PhysioNet'in arama ucu yok; yayımlanmış tüm projeler tek istekte geliyor."""
+    """PhysioNet has no search endpoint; all published projects come in one request."""
 
     name = "physionet"
     URL = "https://physionet.org/api/v1/project/published/"

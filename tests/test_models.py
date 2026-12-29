@@ -3,9 +3,9 @@ from datetime import date
 import pytest
 from pydantic import ValidationError
 
-from dataset_scout.config import Config, load, months_ago
-from dataset_scout.llm import is_verbatim
-from dataset_scout.models import Dataset, clean_text, contains_phrase, contains_term, deduplicate, is_article, is_supplement, normalize_doi
+from biomed_data_scout.config import Config, load, months_ago
+from biomed_data_scout.llm import is_verbatim
+from biomed_data_scout.models import Dataset, clean_text, contains_phrase, contains_term, deduplicate, is_article, is_supplement, normalize_doi
 
 
 def ds(key="a:1", title="A long enough dataset title", **kw):
@@ -75,7 +75,7 @@ def test_verbatim_ignores_typography_but_not_content():
 
 def test_shipped_config_is_valid_and_typos_are_rejected(pytestconfig):
     cfg = load(pytestconfig.rootpath / "config.yaml")
-    from dataset_scout.sources import build
+    from biomed_data_scout.sources import build
 
     assert len(build(cfg.sources)) == len(cfg.sources)
     raw = cfg.model_dump() | {"soruces": []}
@@ -86,12 +86,12 @@ def test_shipped_config_is_valid_and_typos_are_rejected(pytestconfig):
 @pytest.mark.parametrize(
     ("title", "category", "expected"),
     [
-        ("Chest X-ray images of patients with pneumonia", "radyoloji", {"Modalite": ["Röntgen"], "Vücut bölgesi": ["Göğüs ve akciğer"]}),
-        ("Knee MRI in osteoarthritis patients", "radyoloji", {"Modalite": ["MR"], "Vücut bölgesi": ["Kol, bacak ve eklemler"]}),
-        ("Whole-body FDG PET/CT of lymphoma patients", "radyoloji", {"Modalite": ["BT", "Nükleer tıp"], "Vücut bölgesi": ["Tüm vücut"]}),
-        ("Mammography screening dataset, patient level", "radyoloji", {"Modalite": ["Mamografi"], "Vücut bölgesi": ["Meme"]}),
-        ("H&E whole-slide images of colorectal cancer", "patoloji", {"Doku tipi": ["Kolon ve rektum"]}),
-        ("Retinal fundus images for diabetic retinopathy", "diger-goruntu", {}),
+        ("Chest X-ray images of patients with pneumonia", "radiology", {"Modality": ["X-ray"], "Body region": ["Chest and lung"]}),
+        ("Knee MRI in osteoarthritis patients", "radiology", {"Modality": ["MRI"], "Body region": ["Limbs and joints"]}),
+        ("Whole-body FDG PET/CT of lymphoma patients", "radiology", {"Modality": ["CT", "Nuclear medicine"], "Body region": ["Whole body"]}),
+        ("Mammography screening dataset, patient level", "radiology", {"Modality": ["Mammography"], "Body region": ["Breast"]}),
+        ("H&E whole-slide images of colorectal cancer", "pathology", {"Tissue type": ["Colon and rectum"]}),
+        ("Retinal fundus images for diabetic retinopathy", "other-imaging", {}),
     ],
 )
 def test_shipped_image_categories(pytestconfig, title, category, expected):
@@ -102,4 +102,4 @@ def test_shipped_image_categories(pytestconfig, title, category, expected):
 
 @pytest.mark.parametrize("text", ["Ultrasound song production in a new cricket species recorded in the forest", "3D MRI measurements of a turbulent jet in crossflow, water channel experiment"])
 def test_non_medical_imaging_is_filtered(pytestconfig, text):
-    assert not load(pytestconfig.rootpath / "config.yaml").categories["radyoloji"].matches(ds(title="Dataset", description=text))
+    assert not load(pytestconfig.rootpath / "config.yaml").categories["radiology"].matches(ds(title="Dataset", description=text))

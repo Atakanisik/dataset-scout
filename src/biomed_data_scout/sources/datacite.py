@@ -5,11 +5,11 @@ from .base import Source
 
 
 class DataCite(Source):
-    """DOI kayıt merkezi: Dryad, Dataverse, OSF, üniversite arşivleri gibi yüzlerce depoyu kapsar."""
+    """DOI registry: covers hundreds of repositories such as Dryad, Dataverse, OSF and university archives."""
 
     name = "datacite"
     URL = "https://api.datacite.org/dois"
-    # Ayrı bağlayıcısı olan depolar burada tekrar gelmesin.
+    # Repositories with their own connector must not come up again here.
     COVERED = ("10.5281", "10.17632", "10.6084", "10.13026", "10.18112")
 
     def search(self, term, since, until, limit):
@@ -23,7 +23,7 @@ class DataCite(Source):
             q += f" AND registered:[{since or '*'} TO {until or '*'}]"
         budget = min(limit * len(terms), 1000)
         params = {"query": q, "resource-type-id": "dataset", "page[size]": budget, "sort": "-created", "disable-facets": "true"}
-        # DataCite yük altındayken hata vermeden eksik sonuç döndürebiliyor; bildirdiği toplamla karşılaştır.
+        # Under load DataCite can return partial results without an error; compare with the total it reports.
         rows, total = [], 0
         for _ in range(2):
             data = self.http.get_json(self.URL, **params)
@@ -32,7 +32,7 @@ class DataCite(Source):
             if len(rows) >= min(total, budget):
                 break
         else:
-            self.warnings.append(f"{min(total, budget)} kayıttan yalnızca {len(rows)} tanesi alınabildi")
+            self.warnings.append(f"only {len(rows)} of {min(total, budget)} records could be fetched")
         if total > budget:
             self.truncated.append(", ".join(terms))
         yield from filter(None, map(self._convert, rows))
@@ -46,7 +46,7 @@ class DataCite(Source):
         publisher = a.get("publisher")
         return Dataset(
             source=self.name,
-            id=base_doi(doi),  # her küçük sürümün ayrı DOI'si olabiliyor; aynı veri seti bir kez bildirilsin
+            id=base_doi(doi),  # every minor version can have its own DOI; report the dataset once
             title=title,
             url=f"https://doi.org/{doi}",
             date=published,

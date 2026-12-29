@@ -9,7 +9,7 @@ from .models import Dataset, clean_text, normalize_doi
 
 @dataclass
 class Paper:
-    ref: str  # modelin kaynak gösterirken kullandığı kısa kimlik: P1, P2...
+    ref: str  # short id the model cites: P1, P2...
     title: str
     year: int | None
     venue: str | None
@@ -21,12 +21,12 @@ class Paper:
 
     def as_dict(self) -> dict:
         d = {k: v for k, v in self.__dict__.items() if v not in (None, "")}
-        d["abstract"] = self.abstract[:1500] or "[özet yok]"
+        d["abstract"] = self.abstract[:1500] or "[no abstract]"
         return d
 
 
 class Literature:
-    """Europe PMC ve OpenAlex. Yalnızca buradan dönen makaleler kaynak gösterilebilir."""
+    """Europe PMC and OpenAlex. Only papers returned from here can be cited."""
 
     EPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
     OPENALEX = "https://api.openalex.org/works"
@@ -55,13 +55,13 @@ class Literature:
         return {"query": query, "total_hits": totals, "problems": problems, "papers": [p.as_dict() for p in unique]}
 
     def using_dataset(self, d: Dataset, limit: int = 8) -> dict:
-        """Veri setini DOI'si veya tam adıyla anan makaleler (Europe PMC tam metin araması)."""
+        """Papers that mention the dataset by DOI or full name (Europe PMC full-text search)."""
         title = d.title.replace('"', "")
         query = f'"{title}"' + (f' OR "{d.doi}"' if d.doi else "")
         found, total = self._europepmc(query, limit, None)
         return {
             "total_hits": total,
-            "note": "Yalnızca Europe PMC tarandı; biyomedikal dışı yayınlar ve veri setini farklı adla ananlar eksik olabilir.",
+            "note": "Only Europe PMC was searched; non-biomedical papers and those that call the dataset by another name may be missing.",
             "papers": [p.as_dict() for p in found],
         }
 
@@ -116,4 +116,4 @@ class Literature:
 
 def _short(names: list[str]) -> str:
     names = [n for n in names if n]
-    return ", ".join(names[:3]) + (" vd." if len(names) > 3 else "")
+    return ", ".join(names[:3]) + (" et al." if len(names) > 3 else "")

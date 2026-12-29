@@ -1,87 +1,89 @@
-# dataset-scout
+# biomed-data-scout
 
-Açık bilimsel veri setlerini her gün tarayan, yenileri akademik ölçütlerle değerlendirip haber veren ve araştırma hedefini söylediğinde sana uygun veri setleriyle çalışma önerileri sunan bir AI agent.
+An AI agent that scans open biomedical data repositories every day, tells you which new datasets are worth working on, and proposes studies for your research goal, with the literature behind them.
 
-*An AI agent that scans open scientific data repositories daily, triages new datasets, and proposes evidence-backed studies for your research goal. Reports are in Turkish.*
+[Türkçe README](README.tr.md)
 
-**API anahtarı gerekmez.** Projeyi [Claude Code](https://claude.com/claude-code)'da açarsın, kendi Claude hesabınla çalışır.
+**No API key needed.** Open the project in [Claude Code](https://claude.com/claude-code) and it runs on your own Claude account.
 
-## Başlangıç
+## Getting started
 
-Gerekenler: Claude Code'u kapsayan bir Claude planı ve Python 3.11+ (ya da [uv](https://docs.astral.sh/uv/)).
+You need a Claude plan that includes Claude Code, and Python 3.11+ (or [uv](https://docs.astral.sh/uv/)).
 
 ```bash
-git clone https://github.com/Atakanisik/dataset-scout.git
-cd dataset-scout
+git clone https://github.com/Atakanisik/biomed-data-scout.git
+cd biomed-data-scout
 claude
 ```
 
-Sonra hedefini yaz:
+Then state your goal:
 
 ```
-/veri-seti-arastir Giyilebilir EMG ile kas yorgunluğunu denekten bağımsız tahmin etmek istiyorum
+/find-datasets I want to predict muscle fatigue from wearable EMG, independent of the subject
 ```
 
-ya da kategorilerindeki yenileri taratmak için:
+or scan your categories for new datasets:
 
 ```
-/gunluk-tarama
+/daily-scan
 ```
 
-Komut yerine düz cümleyle de sorabilirsin. Gerekli paketler ilk çalıştırmada `.venv` klasörüne kurulur. Raporlar `reports/` altına yazılır.
+You can also just ask in plain words. **Write in your own language and the report comes in that language.** Fixed headings are available in English and Turkish; for other languages the headings stay in English.
 
-Claude masaüstü uygulamasında veya [claude.ai/code](https://claude.ai/code)'da da çalışır. Bulutta önce [ağ iznini](#bulutta-ağ-izni) açman gerekir.
+The required packages are installed into `.venv` on the first run. Reports are written to `reports/`.
 
-Kullanım, senin Claude planının limitinden düşer. Çok kayıt çıkan günlerde `/gunluk-tarama en fazla 15 kayıt` diyerek sınırlayabilirsin; kalanlar sonraki çalıştırmada sıraya girer.
+It also works in the Claude desktop app and at [claude.ai/code](https://claude.ai/code). In the cloud you first need to open [network access](#network-access-in-the-cloud).
 
-## Ne yapar?
+Usage counts toward your own Claude plan's limits. On busy days you can cap it with `/daily-scan at most 15 records`; the rest queues for the next run.
 
-**Hedefini söylersin, araştırır.** Raporda şunlar olur:
-- **Son 6 ayda yayımlanan** uygun veri setleri ve ayrı başlıkta **daha eski ama uygun** olanlar
-- Her veri setinin içeriği, hedefe uygunluğu, güçlü yönleri ve sınırlılıkları
-- Çalışma önerileri: araştırma sorusu, hipotez, yöntem, doğrulama planı, literatürdeki yeri, riskler
-- Kaynakça ve taramanın sınırları
+## What it does
 
-**Yeni çıkanları tarar.** `config.yaml` içindeki kategorilerde yeni çıkan veri setlerini bulur, 12 puan üzerinden değerlendirir, çalışmaya değer olanları öne alıp kategorilere göre düzenler. Bir kez bildirilen veri seti yeniden bildirilmez.
+**You state a goal, it does the research.** The report contains:
+- Suitable datasets **published in the last 6 months** and, separately, **older but suitable** ones
+- For each dataset: what it contains, how it fits the goal, strengths and limitations
+- Study proposals: research question, hypothesis, method, validation plan, related work, risks
+- References and the limits of the search
 
-Aramayı ve denetimi projedeki Python programı, okuyup değerlendirmeyi Claude yapar.
+**It scans for what is new.** It finds new datasets in the categories of `config.yaml`, scores them out of 12, puts those worth working on first and arranges the rest by category. A dataset is reported only once.
 
-## Yanlış bilgiye karşı önlemler
+The Python program in this repository does the searching and checking; Claude does the reading and judging.
 
-- Veri seti adı, tarihi, lisansı ve linki ile kaynakça bilgileri **yapay zekâdan değil, kaynağın kendi kaydından** yazılır.
-- "Son 6 ay" ayrımını Claude değil, kaydın tarihi belirler. Tarihin ne anlama geldiği (ilk yayın, yeni sürüm, güncelleme) yanında yazar.
-- Claude her veri seti için kayıttan birebir alıntı vermek zorundadır; alıntı kayıtta yoksa rapor geri çevrilir.
-- Yalnızca gerçekten bulunan makalelere atıf yapılabilir.
-- Taranamayan kaynak raporda açıkça belirtilir.
+## Safeguards against made-up information
 
-**Sınırı:** Agent açıklamaları ve makale özetlerini okur, veri dosyalarını açıp incelemez. Bu denetimler uydurma kaynağı engeller ama yorumun doğruluğunu garanti etmez. Bir çalışmaya başlamadan önce veri setini ve atıfları kendin kontrol et.
+- Dataset names, dates, licenses, links and references are written **from the source's own record, not by the AI**.
+- The record's date, not Claude, decides what falls in the last 6 months. The report says what each date means (first publication, new version, update).
+- Claude must give a verbatim quote from the record for every dataset; if the quote is not in the record, the report is sent back.
+- Only papers that were really found can be cited.
+- Sources that could not be scanned are named in the report.
 
-## Kaynaklar
+**Its limit:** the agent reads descriptions and paper abstracts; it does not open the data files. The checks prevent invented sources but do not guarantee that an interpretation is right. Check the dataset and the citations yourself before starting a study.
 
-| Kaynak | Not |
+## Sources
+
+| Source | Note |
 |---|---|
-| PhysioNet, OpenNeuro, Mendeley Data, Zenodo, Figshare, Hugging Face | Anahtar gerekmez |
-| DataCite | Anahtar gerekmez. Dryad, Dataverse, OSF ve üniversite arşivleri gibi depoları kapsar |
-| Kaggle | Ücretsiz anahtar gerekir. Yalnızca son güncelleme tarihini verir |
-| Europe PMC, OpenAlex | Literatür taraması için |
+| PhysioNet, OpenNeuro, Mendeley Data, Zenodo, Figshare, Hugging Face | No key needed |
+| DataCite | No key needed. Covers repositories such as Dryad, Dataverse, OSF and university archives |
+| Kaggle | Needs a free key. Gives only the date of the last update |
+| Europe PMC, OpenAlex | For the literature search |
 
-## Her gün kendiliğinden
+## Every day, automatically
 
-Claude'un bulutta çalışan zamanlanmış görevleriyle (araştırma önizlemesinde, Pro ve üstü planlarda) bilgisayarın kapalıyken de tarar:
+With Claude's scheduled tasks in the cloud (in research preview, on Pro plans and above) it scans even when your computer is off:
 
-1. Bu depoyu kendi GitHub hesabına **fork**'la. Raporlar oraya yazılacak.
-2. [claude.ai/code/routines](https://claude.ai/code/routines) sayfasında yeni bir görev oluştur, fork'unu seç, sıklığı günlük yap.
-3. Talimat olarak şunu yaz:
+1. **Fork** this repository to your own GitHub account. The reports are written there; in a public fork, everyone can see them.
+2. Create a new task at [claude.ai/code/routines](https://claude.ai/code/routines), select your fork and set it to daily.
+3. Use these instructions:
 
-   > gunluk-tarama skill'ini çalıştır. Bitince yeni raporu ve data/seen.json dosyasını commit'leyip doğrudan main dalına gönder. Çalışmaya değer bulduklarını özetle.
+   > Run the daily-scan skill and write the report in English. When done, commit the new report and data/seen.json and push them directly to the main branch. Sum up the datasets worth working on.
 
-4. Seçtiğin bulut ortamında aşağıdaki ağ iznini aç ve görevi bir kez elle çalıştırıp dene.
+4. Open the network access below in the cloud environment you select, and run the task once by hand to try it.
 
-"Main dalına gönder" kısmı önemli: belirtilmezse Claude ayrı bir dala gönderir, `data/seen.json` ana dala ulaşmaz ve aynı veri setleri ertesi gün yeniden bildirilir.
+"Directly to the main branch" matters: otherwise Claude pushes to a separate branch, `data/seen.json` does not reach the main branch, and the same datasets are reported again the next day.
 
-### Bulutta ağ izni
+### Network access in the cloud
 
-Bulut ortamları varsayılan olarak veri depolarına erişemez. Ortam ayarlarında **Network access: Limited** seçiliyken **Allowed domains** alanına şunları ekle:
+By default, cloud environments cannot reach the data repositories. In the environment's settings, with **Network access: Limited**, add these to **Allowed domains**:
 
 ```
 physionet.org
@@ -96,82 +98,82 @@ www.ebi.ac.uk
 api.openalex.org
 ```
 
-**Allow package managers** işaretli kalsın. Kendi bilgisayarında bu ayar gerekmez.
+Keep **Allow package managers** checked. None of this is needed on your own computer.
 
-## Claude olmadan
+## Categories
 
-Arama kısmı tek başına, ücretsiz çalışır. Değerlendirme ve öneri içermez:
+| Category | Subdivision |
+|---|---|
+| EMG and movement, ECG and heart, EEG and brain signals, wearables and PPG | none |
+| Radiology | Modality (X-ray, CT, MRI, ultrasound, mammography, nuclear medicine) → body region |
+| Pathology | Tissue type |
+| Other medical images (fundus, OCT, dermoscopy, endoscopy...) | none, one list |
 
-```bash
-python3 scout.py sources                           # kaynaklar çalışıyor mu?
-python3 scout.py search "surface EMG" --days 30
-python3 scout.py scan --no-llm                     # kategorili yeni veri seti listesi
+The daily report nests its headings this way. Datasets with more than one modality, such as PET/CT, are grouped under "Modality: multiple". Claude does the classification; with `--no-llm` it is a rough one based on keywords.
+
+PDF papers uploaded as "datasets", reviews, case reports and non-medical images (fossil CT, materials analysis) are filtered out beforehand. This is also why micro-CT is not in radiology.
+
+### Adapting it to your field
+
+Add or change categories in `config.yaml`:
+
+```yaml
+categories:
+  respiratory:
+    name: Respiratory sounds
+    queries: ["lung sound", "respiratory sound"]          # searches sent to the sources
+    keywords: ["lung sound", "respiratory sound", "wheez"] # phrases a result must contain
+    context: ["patient", "clinical"]                      # optional: one of these must occur too
+    exclude: ["canine"]                                   # drops the result
+    axes:                                                 # optional: subheadings in the report
+      - name: Disease
+        values:
+          Asthma: ["asthma"]
+          COPD: ["copd"]
 ```
 
-Windows'ta `python3` yerine `python` yaz. Kaggle için `KAGGLE_API_TOKEN` (ya da `KAGGLE_USERNAME` ve `KAGGLE_KEY`) ortam değişkenini tanımla. OpenAlex sınırına takılırsan `OPENALEX_API_KEY` ekleyebilirsin.
+A dataset that fits several categories is shown under the one listed first, with the others named next to it.
 
-### İsteğe bağlı: API anahtarıyla
+## Without Claude
 
-Claude Code yerine [Claude Console](https://platform.claude.com) anahtarıyla da çalışır; kullanım token başına ücretlidir:
+The search part works on its own, free of charge, without assessments or proposals:
+
+```bash
+python3 scout.py sources                           # do the sources work?
+python3 scout.py search "surface EMG" --days 30
+python3 scout.py scan --no-llm                     # list of new datasets by category
+```
+
+On Windows, type `python` instead of `python3`. For Kaggle, set the environment variable `KAGGLE_API_TOKEN` (or `KAGGLE_USERNAME` and `KAGGLE_KEY`). If you hit OpenAlex's limit, you can add `OPENALEX_API_KEY`.
+
+### With an API key
+
+Instead of Claude Code, it can also run with a [Claude Console](https://platform.claude.com) key, billed per token:
 
 ```bash
 pip install -e ".[api]"
 export ANTHROPIC_API_KEY=...
-scout ask "hedefin"
+scout ask "your goal" --lang en
 scout scan
 ```
 
-Depoda **Settings → Secrets and variables → Actions** altına `ANTHROPIC_API_KEY` eklersen `.github/workflows/daily.yml` her gün 07:17'de (Türkiye) tarar ve sonucu GitHub issue'su olarak açar. Bunu zamanlanmış görevle birlikte kullanma, aynı işi iki kez yapar. Anahtar yoksa bu iş hiçbir şey yapmaz.
+If you add `ANTHROPIC_API_KEY` under **Settings → Secrets and variables → Actions**, `.github/workflows/daily.yml` scans every day at 04:17 UTC and opens a GitHub issue with the result, in the `language` set in `config.yaml`. Do not combine it with the scheduled task, or the work is done twice. Without the key it does nothing.
 
-## Kategoriler
+## Limits
 
-| Kategori | Alt bölünme |
-|---|---|
-| EMG ve hareket, EKG ve kalp, EEG ve beyin, giyilebilir sensör ve PPG | yok |
-| Radyoloji | Modalite (röntgen, BT, MR, ultrason, mamografi, nükleer tıp) → vücut bölgesi |
-| Patoloji | Doku tipi |
-| Diğer tıbbi görüntüler (göz dibi, OCT, dermoskopi, endoskopi...) | yok, toplu liste |
+- `scan.max_evaluate` sets how many datasets are assessed per day at most. The rest is not lost but left for the next day. The default categories yield about 40 new records a day on average (measured in December 2026, without Kaggle).
+- The first scan looks back only 3 days; on later days the window grows to `scan.days`. For older datasets, state a goal.
+- Your goal and the records found are sent to Claude. For confidential research ideas, consider your account's data retention settings.
 
-Günlük rapor bu ağaca göre başlıklara ayrılır. PET/BT gibi birden çok modalite içeren setler "Birden çok modalite" altında toplanır. Sınıflamayı Claude yapar; `--no-llm` ile çalıştırıldığında anahtar kelimeye göre kabaca yapılır.
-
-"Veri seti" diye yüklenmiş PDF makaleler, derlemeler, olgu sunumları ve tıbbi olmayan görüntüler (fosil BT'si, malzeme analizi) baştan elenir. Mikro-BT de bu yüzden radyolojiye girmez.
-
-## Kendi alanına uyarlama
-
-`config.yaml` dosyasında kategori ekle veya değiştir:
-
-```yaml
-categories:
-  solunum:
-    name: Solunum sesleri
-    queries: ["lung sound", "respiratory sound"]          # kaynaklara gönderilen aramalar
-    keywords: ["lung sound", "respiratory sound", "wheez"] # sonuçta geçmesi gereken ifadeler
-    context: ["patient", "clinical"]                      # isteğe bağlı: bunlardan biri de geçmeli
-    exclude: ["canine"]                                   # geçerse sonuç atılır
-    axes:                                                 # isteğe bağlı: raporda alt başlıklar
-      - name: Hastalık
-        values:
-          Astım: ["asthma"]
-          KOAH: ["copd"]
-```
-
-Bir veri seti birden çok kategoriye uyarsa listede önce gelenin altında gösterilir, diğerleri yanında yazar.
-
-## Sınırlar
-
-- `scan.max_evaluate` günde en çok kaç veri setinin değerlendirileceğini belirler. Aşanlar kaybolmaz, ertesi güne kalır. Hazır kategorilerle günde ortalama 40 kadar yeni kayıt çıkıyor (Aralık 2026 ölçümü, Kaggle hariç).
-- İlk tarama yalnızca son 3 güne bakar, sonraki günlerde pencere `scan.days` kadar genişler. Daha eski veri setleri için hedefini sor.
-- Hedefin ve bulunan kayıtlar Claude'a gönderilir. Gizli araştırma fikirleri için kendi hesabının veri saklama ayarlarını hesaba kat.
-
-## Geliştirme
+## Development
 
 ```bash
 pip install -e ".[dev]"
 pytest
 ```
 
-Yeni kaynak eklemek için `src/dataset_scout/sources/` altında `Source` sınıfından türet ve `sources/__init__.py` listesine ekle.
+To add a source, derive from `Source` in `src/biomed_data_scout/sources/` and add it to the list in `sources/__init__.py`. To add a report language, add a table in `src/biomed_data_scout/i18n.py`.
 
-## Lisans
+## License
 
-MIT. Bulunan veri setlerinin lisansları kendilerine aittir; kullanmadan önce kontrol et.
+MIT. The datasets it finds have their own licenses; check them before use.

@@ -4,15 +4,15 @@ from datetime import date
 import httpx
 import pytest
 
-from dataset_scout.catalog import Catalog
-from dataset_scout.sources import build
-from dataset_scout.sources.datacite import DataCite
-from dataset_scout.sources.figshare import Figshare
-from dataset_scout.sources.kaggle import Kaggle
-from dataset_scout.sources.mendeley import Mendeley
-from dataset_scout.sources.openneuro import OpenNeuro
-from dataset_scout.sources.physionet import PhysioNet
-from dataset_scout.sources.zenodo import Zenodo
+from biomed_data_scout.catalog import Catalog
+from biomed_data_scout.sources import build
+from biomed_data_scout.sources.datacite import DataCite
+from biomed_data_scout.sources.figshare import Figshare
+from biomed_data_scout.sources.kaggle import Kaggle
+from biomed_data_scout.sources.mendeley import Mendeley
+from biomed_data_scout.sources.openneuro import OpenNeuro
+from biomed_data_scout.sources.physionet import PhysioNet
+from biomed_data_scout.sources.zenodo import Zenodo
 
 NEW = date(2026, 6, 1)
 
@@ -101,7 +101,7 @@ def test_kaggle_labels_date_as_update(fake_http, monkeypatch):
         return [{"ref": "a/b", "title": "ECG", "lastUpdated": "2026-07-01T0"}] if request.url.params["page"] == "1" else []
 
     (d,) = Kaggle(fake_http(reply)).search("ecg", NEW, None, 10)
-    assert "son güncelleme" in d.date_text
+    assert "last updated" in d.describe_date()
 
 
 def test_missing_key_and_failures_are_reported_not_hidden(fake_http, monkeypatch):
@@ -120,7 +120,7 @@ def test_missing_key_and_failures_are_reported_not_hidden(fake_http, monkeypatch
         result = catalog.search(["ECG"], NEW, None, 10)
         assert [d.id for d in result.datasets] == ["db"]
         assert set(result.problems) == {"zenodo", "kaggle"}
-    assert len(calls) == 1  # çöken kaynak ikinci aramada beklenmiyor
+    assert len(calls) == 1  # a source that is down is not waited for in the second search
 
 
 def test_unknown_source():
@@ -144,7 +144,7 @@ def test_datacite_retries_and_reports_partial_answers(fake_http):
 
     result = Catalog([DataCite(fake_http(reply))]).search(["wsi", "histology image"], NEW, None, 50)
     assert len(calls) == 2 and '"wsi" OR "histology image"' in calls[0]
-    assert len(result.datasets) == 1 and "51 kayıttan yalnızca 1" in result.problems["datacite"]
+    assert len(result.datasets) == 1 and "only 1 of 51" in result.problems["datacite"]
 
 
 def test_zenodo_combines_terms_and_keeps_pages_found_before_an_error(fake_http):

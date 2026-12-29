@@ -8,14 +8,14 @@ class Zenodo(Source):
     name = "zenodo"
     URL = "https://zenodo.org/api/records"
 
-    PAGE = 25  # anonim erişimde izin verilen en büyük sayfa
+    PAGE = 25  # largest page allowed for anonymous access
     MAX_PAGES = 24
 
     def search(self, term, since, until, limit):
         return list(self.search_many([term], since, until, limit))
 
     def search_many(self, terms, since, until, limit):
-        # Tarih olarak kaydın Zenodo'ya girişi (created) kullanılır: publication_date'i yükleyen kişi elle yazar.
+        # The date is when the record entered Zenodo (created): publication_date is typed by the uploader.
         q = "(" + " OR ".join(f'"{t}"' for t in terms) + ")"
         if since or until:
             q += f" AND created:[{since or '*'} TO {until or '*'}]"

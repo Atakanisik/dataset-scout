@@ -2,18 +2,19 @@ from __future__ import annotations
 
 import html
 import re
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import date
 
-# "first":   kaydın ilk yayın tarihi biliniyor
-# "version": eldeki sürümün tarihi, veri setinin aslı daha eski olabilir
-# "updated": kaynak yalnızca son güncelleme tarihini veriyor
-# "registered": DOI'nin kaydedildiği tarih, veri daha eski olabilir
+# "first":      the record's first publication date is known
+# "version":    date of this version, the dataset itself may be older
+# "updated":    the source only gives the date of the last update
+# "registered": date the DOI was registered, the data may be older
 DATE_LABELS = {
-    "first": "yayın",
-    "version": "bu sürümün yayını",
-    "updated": "son güncelleme",
-    "registered": "DOI kaydı, veri daha eski olabilir",
+    "first": "published",
+    "version": "this version published",
+    "updated": "last updated",
+    "registered": "DOI registered, data may be older",
 }
 
 
@@ -33,7 +34,7 @@ class Dataset:
     authors: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
     version: str | None = None
-    version_date: date | None = None  # ilk yayından sonra yeni sürüm çıktıysa
+    version_date: date | None = None  # if a new version came out after first publication
     extra: dict = field(default_factory=dict)
 
     @property
@@ -42,18 +43,17 @@ class Dataset:
 
     @property
     def seen_key(self) -> str:
-        """Yeni sürüm yayımlandığında yeniden bildirilebilmesi için sürümü de içerir."""
+        """Includes the version, so that a new version can be reported again."""
         return f"{self.key}@{self.version}" if self.version else self.key
 
     @property
     def latest_date(self) -> date:
         return self.version_date or self.date
 
-    @property
-    def date_text(self) -> str:
-        text = f"{self.date.isoformat()} ({DATE_LABELS[self.date_kind]})"
+    def describe_date(self, t: Callable[[str], str] = str) -> str:
+        text = f"{self.date.isoformat()} ({t(DATE_LABELS[self.date_kind])})"
         if self.version_date:
-            text += f", yeni sürüm {self.version_date.isoformat()}"
+            text += f", {t('new version')} {self.version_date.isoformat()}"
         return text
 
     @property
@@ -64,17 +64,17 @@ class Dataset:
         d = {k: v for k, v in asdict(self).items() if v not in (None, "", [], {})}
         d.pop("date_kind", None)
         d.pop("version_date", None)
-        d["date"] = self.date_text
+        d["date"] = self.describe_date()
         d["key"] = self.key
         if not self.description:
-            d["description"] = "[kaynakta açıklama yok]"
+            d["description"] = "[no description at the source]"
         elif max_description and len(self.description) > max_description:
-            d["description"] = self.description[:max_description] + " […açıklama burada kısaltıldı]"
+            d["description"] = self.description[:max_description] + " […description cut here]"
         return d
 
 
 def clean_text(raw: str | None) -> str:
-    """HTML etiketlerini atar, boşlukları sadeleştirir."""
+    """Strips HTML tags and collapses whitespace."""
     if not raw:
         return ""
     text = re.sub(r"<(script|style)\b.*?</\1>", " ", raw, flags=re.S | re.I)
@@ -102,29 +102,29 @@ def normalize_doi(raw: str | None) -> str | None:
 
 
 def base_doi(doi: str) -> str:
-    """Sürüm ekini atar: 10.1/abc.v1.0.8 -> 10.1/abc, dandi.000954/0.261228.1506 -> dandi.000954"""
+    """Drops the version suffix: 10.1/abc.v1.0.8 -> 10.1/abc, dandi.000954/0.261228.1506 -> dandi.000954"""
     return re.sub(r"([./]v\d+(\.\d+)*|(?<=dandi\.\d{6})/\d+\.\d+\.\d+)$", "", doi)
 
 
 def _pattern(phrase: str) -> str:
-    """Kelime başından eşler ("radiograph" → "radiographs"). "CT", "EMG" gibi 3 harfe kadar olan ifadeler
-    tam kelime sayılır, yoksa "ct" "ctDNA"yı da bulurdu."""
+    """Matches from the start of a word ("radiograph" → "radiographs"). Phrases of up to 3 letters, such as "CT" or
+    "EMG", count as whole words; otherwise "ct" would also match "ctDNA"."""
     words = r"[\s_-]+".join(re.escape(w) for w in phrase.lower().split())
     return rf"(?<![a-z0-9]){words}" + (r"s?(?![a-z0-9])" if len(phrase) <= 3 else "")
 
 
 def contains_term(text: str, term: str) -> bool:
-    """Arama için: terimin her kelimesi metinde geçiyor mu? Yan yana olmaları gerekmez."""
+    """For search: does every word of the term occur in the text? They need not be adjacent."""
     text = text.lower()
     return all(re.search(_pattern(w), text) for w in term.split())
 
 
 def contains_phrase(text: str, phrase: str) -> bool:
-    """Süzme ve sınıflama için: ifade metinde aynen, yan yana geçiyor mu?"""
+    """For filtering and classification: does the phrase occur in the text as is, words adjacent?"""
     return bool(re.search(_pattern(phrase), text.lower()))
 
 
-# Figshare ve Zenodo'ya otomatik yüklenen makale ekleri: tek başına veri seti değiller.
+# Paper supplements uploaded automatically to Figshare and Zenodo: not datasets in their own right.
 _SUPPLEMENT = re.compile(
     r"^\s*(data ?sheet|supplementary|supplemental|supporting information|additional file"
     r"|(table|image|figure|presentation|video|appendix)[\s_]*s?\d+(?![a-z]))",
@@ -142,13 +142,13 @@ _ARTICLE_TITLE = re.compile(
 
 
 def is_article(title: str, files: list[str] | None = None) -> bool:
-    """Veri seti diye yüklenmiş makale: başlığı derleme/olgu sunumu ya da içinde yalnızca metin belgesi var."""
+    """A paper uploaded as a dataset: its title says review or case report, or it contains only text documents."""
     only_documents = bool(files) and all(f.lower().endswith((".pdf", ".doc", ".docx")) for f in files)
     return only_documents or bool(_ARTICLE_TITLE.search(title))
 
 
 def deduplicate(datasets: list[Dataset]) -> list[Dataset]:
-    """Aynı DOI veya aynı başlık birden çok kaynakta çıkarsa ilkini tutar."""
+    """Keeps the first when the same DOI or title turns up in several sources."""
     seen: set[str] = set()
     out = []
     for d in datasets:

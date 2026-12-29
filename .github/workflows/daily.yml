@@ -1,15 +1,15 @@
-# İsteğe bağlı: API anahtarıyla, Claude Code olmadan günlük tarama.
-# ANTHROPIC_API_KEY secret'ı yoksa hiçbir şey yapmaz (bkz. README, "Her gün kendiliğinden").
-name: Günlük tarama (API)
+# Optional: daily scan with an API key, without Claude Code.
+# Does nothing unless the ANTHROPIC_API_KEY secret exists (see README, "With an API key").
+name: Daily scan (API)
 
 on:
   schedule:
-    - cron: "17 4 * * *" # her gün 04:17 UTC = 07:17 Türkiye
+    - cron: "17 4 * * *" # every day at 04:17 UTC
   workflow_dispatch:
 
 permissions:
-  contents: write # rapor ve data/seen.json commit'i
-  issues: write # bildirim
+  contents: write # commits the report and data/seen.json
+  issues: write # notification
 
 concurrency: daily-scan
 
@@ -24,7 +24,7 @@ jobs:
           KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           echo "has_key=$([ -n "$KEY" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          [ -n "$KEY" ] || echo "::notice::ANTHROPIC_API_KEY yok, tarama atlandı."
+          [ -n "$KEY" ] || echo "::notice::No ANTHROPIC_API_KEY, scan skipped."
 
   scan:
     needs: check
@@ -39,7 +39,7 @@ jobs:
           cache: pip
       - run: pip install ".[api]"
 
-      - name: Tara ve değerlendir
+      - name: Scan and assess
         id: scan
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -50,7 +50,7 @@ jobs:
           report=$(scout scan)
           echo "report=$report" >> "$GITHUB_OUTPUT"
 
-      - name: Raporu kaydet
+      - name: Save the report
         if: steps.scan.outputs.report != ''
         env:
           REPORT: ${{ steps.scan.outputs.report }}
@@ -58,23 +58,23 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/seen.json "$REPORT"
-          git commit -m "Günlük tarama: $(basename "$REPORT" .md)"
+          git commit -m "Daily scan: $(basename "$REPORT" .md)"
           git pull --rebase
           git push
 
-      - name: Issue açarak bildir
+      - name: Notify with an issue
         if: steps.scan.outputs.report != ''
         env:
           GH_TOKEN: ${{ github.token }}
           REPORT: ${{ steps.scan.outputs.report }}
         run: |
-          # GitHub issue gövdesi 65.536 karakterle sınırlı.
+          # GitHub limits an issue body to 65,536 characters.
           python - <<'PY'
           import os
           text = open(os.environ["REPORT"], encoding="utf-8").read()
           url = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/blob/{os.environ['GITHUB_REF_NAME']}/{os.environ['REPORT']}"
           if len(text) > 60000:
-              text = text[:60000].rsplit("\n", 1)[0] + f"\n\n**Rapor burada kesildi.** [Tamamı]({url})\n"
+              text = text[:60000].rsplit("\n", 1)[0] + f"\n\n**The report was cut here.** [Full report]({url})\n"
           open("issue.md", "w", encoding="utf-8").write(text)
           PY
-          gh issue create --title "Yeni veri setleri: $(basename "$REPORT" .md)" --body-file issue.md
+          gh issue create --title "New datasets: $(basename "$REPORT" .md)" --body-file issue.md
