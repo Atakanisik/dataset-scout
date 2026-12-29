@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from ..files import File
 from ..models import Dataset, clean_text, is_article, is_supplement, normalize_doi, parse_date
-from .base import Source
+from .base import Source, SourceUnavailable
 
 
 class Zenodo(Source):
@@ -32,11 +33,11 @@ class Zenodo(Source):
                 return
         self.truncated.append(", ".join(terms))
 
-    def _convert(self, r: dict) -> Dataset | None:
+    def _convert(self, r: dict, strict: bool = True) -> Dataset | None:
         m = r["metadata"]
         created = parse_date(r.get("created"))
         files = r.get("files") or []
-        if not created or is_supplement(m["title"]) or is_article(m["title"], [f.get("key") or "" for f in files]):
+        if not created or strict and (is_supplement(m["title"]) or is_article(m["title"], [f.get("key") or "" for f in files])):
             return None
         relations = (m.get("relations") or {}).get("version") or [{}]
         return Dataset(
@@ -56,3 +57,22 @@ class Zenodo(Source):
             tags=m.get("keywords") or [],
             extra={"files": [f.get("key") for f in files[:30]]} if files else {},
         )
+
+    def fetch(self, id):
+        r = self.http.get_json(f"{self.URL}/{id}")
+        d = self._convert(r, strict=False)
+        if d:
+            related = (r["metadata"].get("related_identifiers") or [])[:10]
+            d.extra |= {"related": [f"{x.get('relation')} {x.get('identifier')}" for x in related], "downloads": (r.get("stats") or {}).get("downloads")}
+        return d
+
+    def versions(self, dataset):
+        hits = self.http.get_json(f"{self.URL}/{dataset.version}/versions", size=25)["hits"]["hits"]
+        rows = [{"version": h["metadata"].get("version") or str(h["id"]), "date": h["created"][:10]} for h in hits]
+        return sorted(rows, key=lambda v: v["date"])
+
+    def files(self, dataset):
+        files = self.http.get_json(f"{self.URL}/{dataset.version}").get("files") or []
+        if not files and dataset.access != "open":
+            raise SourceUnavailable(f"The files are not open on Zenodo ({dataset.access or 'restricted'}).")
+        return [File(f["key"], f.get("size"), f["links"]["self"], f.get("checksum")) for f in files]

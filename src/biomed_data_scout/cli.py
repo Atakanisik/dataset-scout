@@ -6,9 +6,10 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+import httpx
 from pydantic import BaseModel, ValidationError
 
-from . import render, sources, triage
+from . import dossier, render, render_dataset, sources, triage
 from .catalog import Catalog
 from .config import Config, load
 from .http import Http
@@ -93,8 +94,12 @@ def cmd_ask(args, cfg: Config) -> int:
 
 def _write_research(args, session: Session, goal: str) -> Path:
     args.reports.mkdir(parents=True, exist_ok=True)
-    path = _free_path(args.reports / f"goal-{session.today}-{slugify(goal)}.md")
-    path.write_text(render.research(session, goal), encoding="utf-8")
+    if session.kind in dossier.KINDS:
+        name, text = f"{session.kind}-{session.today}-{slugify(session.report.key)}", render_dataset.render(session)
+    else:
+        name, text = f"goal-{session.today}-{slugify(goal)}", render.research(session, goal)
+    path = _free_path(args.reports / f"{name}.md")
+    path.write_text(text, encoding="utf-8")
     return path
 
 
@@ -105,7 +110,7 @@ MAX_DESCRIPTION = 3000  # so that a batch fits Claude Code's limit on command ou
 
 
 def cmd_rules(args, cfg: Config) -> int:
-    text, model = (CRITERIA, Report) if args.kind == "research" else (triage.SYSTEM, triage.Batch)
+    text, model = {"research": (CRITERIA, Report), "triage": (triage.SYSTEM, triage.Batch)}.get(args.kind) or dossier.KINDS[args.kind]
     print(f"{text}\n\nSchema of the JSON to submit:\n{json.dumps(model.model_json_schema(), ensure_ascii=False)}")
     return 0
 
@@ -127,6 +132,7 @@ def cmd_start(args, cfg: Config) -> int:
         cfg.ask.recent_months = args.months
     http = Http(cache=args.data / ".cache")
     session = Session(cfg, Catalog(sources.build(cfg.sources, http)), Literature(http), today_utc(), log)
+    session.kind = args.kind
     with locked(_work(args)):
         path = _free_path(_work(args) / f"{slugify(args.goal)}.session.json")
         save_session(path, args.goal, session)
@@ -158,14 +164,43 @@ def cmd_papers(args, cfg: Config) -> int:
 
 
 def cmd_used_by(args, cfg: Config) -> int:
-    return _step(args, cfg, lambda s, _: print(s.call("find_papers_using_dataset", args.key)) or 0)
+    return _step(args, cfg, lambda s, _: print(dossier.used_by(s, args.key, args.name or [], args.sort, args.limit, args.from_year)) or 0)
+
+
+def cmd_open(args, cfg: Config) -> int:
+    return _step(args, cfg, lambda s, _: print(dossier.open_dataset(s, args.reference)) or 0)
+
+
+def cmd_files(args, cfg: Config) -> int:
+    return _step(args, cfg, lambda s, _: print(dossier.list_files(s, args.key, args.inside, args.match)) or 0)
+
+
+def cmd_peek(args, cfg: Config) -> int:
+    return _step(args, cfg, lambda s, _: print(dossier.peek(s, args.key, args.path)) or 0)
+
+
+def cmd_cited_by(args, cfg: Config) -> int:
+    return _step(args, cfg, lambda s, _: print(dossier.cited_by(s, args.ref, args.sort, args.limit, args.query)) or 0)
+
+
+def cmd_read(args, cfg: Config) -> int:
+    # Fetch before taking the lock, so that several papers can be read at the same time.
+    http = Http(cache=args.data / ".cache")
+    _, session = load_session(_work(args) / f"{args.session}.session.json", cfg, Catalog(sources.build(cfg.sources, http)), Literature(http), log)
+    body, problem = None, None
+    if paper := session.literature.papers.get(args.ref):
+        try:
+            body = session.literature.full_text(paper)
+        except httpx.HTTPError as e:
+            problem = type(e).__name__
+    return _step(args, cfg, lambda s, _: print(dossier.read_paper(s, args.ref, args.about or [], body, problem)) or 0)
 
 
 def cmd_submit(args, cfg: Config) -> int:
-    report = _read_json(args.file, Report)
-
     def action(session: Session, goal: str) -> int:
-        print(session.call("submit_report", report))
+        single = session.kind in dossier.KINDS
+        report = _read_json(args.file, dossier.KINDS[session.kind][1] if single else Report)
+        print(dossier.submit(session, report) if single else session.call("submit_report", report))
         if session.report is None:
             return 1
         print(f"report: {_write_research(args, session, goal)}")
@@ -306,11 +341,12 @@ def main(argv: list[str] | None = None) -> int:
 
     # Commands that Claude Code uses step by step (.claude/skills)
     s = sub.add_parser("rules", help="assessment criteria and submission schema")
-    s.add_argument("kind", choices=["research", "triage"])
+    s.add_argument("kind", choices=["research", "triage", *dossier.KINDS])
     s.set_defaults(fn=cmd_rules)
 
-    s = sub.add_parser("start", help="open a session for a research goal")
+    s = sub.add_parser("start", help="open a session for a research goal or a dataset")
     s.add_argument("goal")
+    s.add_argument("--kind", choices=["research", *dossier.KINDS], default="research", help="which report will be written")
     s.add_argument("--months", type=int)
     s.set_defaults(fn=cmd_start)
 
@@ -330,7 +366,29 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("query")
     s.add_argument("--from-year", type=int)
     s.add_argument("--limit", type=int, default=8)
-    step("used-by", "find papers that mention the dataset", cmd_used_by).add_argument("key")
+    sorts = ["relevance", "cited", "newest", "oldest"]
+    s = step("used-by", "find papers that mention the dataset", cmd_used_by)
+    s.add_argument("key")
+    s.add_argument("--name", action="append", help="a name the dataset goes by in papers (can be repeated)")
+    s.add_argument("--sort", choices=sorts, default="relevance")
+    s.add_argument("--from-year", type=int)
+    s.add_argument("--limit", type=int, default=8)
+    s = step("cited-by", "find papers that cite a paper", cmd_cited_by)
+    s.add_argument("ref", help="P1, P2...")
+    s.add_argument("--query", help="only citing papers that match this")
+    s.add_argument("--sort", choices=sorts, default="cited")
+    s.add_argument("--limit", type=int, default=8)
+    s = step("read", "read a paper: full text where it is open, otherwise the abstract", cmd_read)
+    s.add_argument("ref", help="P1, P2...")
+    s.add_argument("--about", action="append", help="show the paragraphs with this word first (can be repeated)")
+    step("open", "open a dataset by link, DOI or key", cmd_open).add_argument("reference")
+    s = step("files", "list a dataset's files without downloading them", cmd_files)
+    s.add_argument("key")
+    s.add_argument("--inside", help="look into this .zip file or folder")
+    s.add_argument("--match", help="only paths containing this text")
+    s = step("peek", "read a text file or measure a table (csv, tsv, xlsx)", cmd_peek)
+    s.add_argument("key")
+    s.add_argument("path", help="path from files; inside an archive: data.zip!folder/labels.csv")
     step("submit", "check and write the report", cmd_submit).add_argument("file", type=Path)
 
     s = sub.add_parser("collect", help="collect new datasets for assessment")
@@ -357,6 +415,8 @@ def main(argv: list[str] | None = None) -> int:
         return args.fn(args, cfg)
     except (ModelError, ValueError, FileNotFoundError) as e:
         print(f"Error: {e}", file=sys.stderr)
+    except httpx.HTTPError as e:
+        print(f"Error: a server did not answer as expected ({type(e).__name__}: {str(e).splitlines()[0][:150] if str(e) else ''}). Try again.", file=sys.stderr)
     except Exception as e:
         if (message := _api_error(e)) is None:
             raise

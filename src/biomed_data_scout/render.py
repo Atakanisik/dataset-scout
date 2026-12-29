@@ -58,6 +58,25 @@ def problems_section(problems: dict[str, str], t: Translate) -> list[str]:
     return lines + [""]
 
 
+def unresolved_section(session: Session, t: Translate) -> list[str]:
+    if not session.unresolved:
+        return []
+    head = f"> **{t('Warning')}:** {t('This report did not fully pass the automatic checks. Verify these points at the source:')}"
+    return [head] + [f"> - {safe(p)}" for p in session.unresolved] + [""]
+
+
+def references(session: Session, refs: list[str], t: Translate, full_text: set[str] = frozenset()) -> list[str]:
+    papers = [session.literature.papers[r] for r in refs if r in session.literature.papers]
+    if not papers:
+        return []
+    lines = [f"## {t('References')}", ""]
+    for p in papers:
+        venue = f" *{safe(p.venue)}*." if p.venue else ""
+        read = f" ({t('full text read')})" if p.ref in full_text else ""
+        lines.append(f"- **{p.ref}** {safe(p.authors)} ({p.year or t('n.d.')}). {safe(p.title)}.{venue} <{p.url}>{read}")
+    return lines + [""]
+
+
 def tree(category: Category, items: list[Dataset], labels: dict[str, dict[str, list[str]]], entry, t: Translate, level: int = 3, depth: int = 0) -> list[str]:
     """Splits a category into nested headings by its axes (Radiology → CT → Chest)."""
     if depth == len(category.axes):
@@ -145,9 +164,7 @@ def research(session: Session, goal: str) -> str:
     reviews = [(seen[r.key], r) for r in report.datasets if r.key in seen]
     lines = [f"# {t('Research report')}", "", f"**{t('Goal')}:** {safe(goal)}", "", f"**{t('Date')}:** {session.today.isoformat()}", ""]
     lines += [safe(report.goal_interpretation), ""]
-    if session.unresolved:
-        lines += [f"> **{t('Warning')}:** {t('This report did not fully pass the automatic checks. Verify these points at the source:')}"]
-        lines += [f"> - {safe(p)}" for p in session.unresolved] + [""]
+    lines += unresolved_section(session, t)
 
     # The record's date decides recent or older, not the model.
     recent = [x for x in reviews if x[0].date >= session.recent_since]
@@ -177,13 +194,7 @@ def research(session: Session, goal: str) -> str:
         ):
             lines += [f"**{t(label)}:** {safe(text)}", ""]
 
-    papers = [session.literature.papers[r] for r in cited_refs(_texts(report)) if r in session.literature.papers]
-    if papers:
-        lines += [f"## {t('References')}", ""]
-        for p in papers:
-            venue = f" *{safe(p.venue)}*." if p.venue else ""
-            lines.append(f"- **{p.ref}** {safe(p.authors)} ({p.year or t('n.d.')}). {safe(p.title)}.{venue} <{p.url}>")
-        lines.append("")
+    lines += references(session, cited_refs(_texts(report)), t)
     lines += [f"## {t('Scope and limits')}", "", safe(report.scope_note), ""]
     lines += [t("Assessments rely on published descriptions and paper abstracts; data files were not opened."), ""]
     return "\n".join(lines + problems_section(session.source_problems, t))

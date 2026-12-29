@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import os
+import re
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
+
+import httpx
 
 from .http import Http
 from .models import Dataset, clean_text, normalize_doi
@@ -18,10 +22,14 @@ class Paper:
     url: str
     cited_by: int | None
     abstract: str
+    pmcid: str | None = None  # full text is open at Europe PMC
 
     def as_dict(self) -> dict:
         d = {k: v for k, v in self.__dict__.items() if v not in (None, "")}
         d["abstract"] = self.abstract[:1500] or "[no abstract]"
+        d.pop("pmcid", None)
+        if self.pmcid:
+            d["full_text"] = "open"
         return d
 
 
@@ -38,6 +46,8 @@ class Literature:
     def _add(self, **kw) -> Paper:
         for p in self.papers.values():
             if (kw["doi"] and p.doi == kw["doi"]) or p.title.lower() == kw["title"].lower():
+                p.pmcid = p.pmcid or kw.get("pmcid")
+                p.abstract = p.abstract or kw["abstract"]
                 return p
         paper = Paper(ref=f"P{len(self.papers) + 1}", **kw)
         self.papers[paper.ref] = paper
@@ -54,20 +64,112 @@ class Literature:
         unique = list({p.ref: p for p in papers}.values())
         return {"query": query, "total_hits": totals, "problems": problems, "papers": [p.as_dict() for p in unique]}
 
-    def using_dataset(self, d: Dataset, limit: int = 8) -> dict:
-        """Papers that mention the dataset by DOI or full name (Europe PMC full-text search)."""
-        title = d.title.replace('"', "")
-        query = f'"{title}"' + (f' OR "{d.doi}"' if d.doi else "")
-        found, total = self._europepmc(query, limit, None)
-        return {
-            "total_hits": total,
-            "note": "Only Europe PMC was searched; non-biomedical papers and those that call the dataset by another name may be missing.",
-            "papers": [p.as_dict() for p in found],
-        }
+    def using_dataset(self, d: Dataset, limit: int = 8, names: list[str] | None = None, sort: str | None = None, from_year: int | None = None) -> dict:
+        """Papers whose full text (Europe PMC) or title and abstract (OpenAlex) mention the dataset by DOI or name."""
+        names = [n.replace('"', "") for n in names or []]
+        quoted = [f'"{n}"' for n in names or [d.title.replace('"', "")]]
+        papers: list[Paper] = []
+        out = {"total_hits": {}, "problems": {}}
+        searches = {"europepmc": lambda: self._europepmc(" OR ".join(quoted + ([f'"{d.doi}"'] if d.doi else [])), limit, from_year, sort)}
+        if names:
+            searches["openalex"] = lambda: self._openalex(" OR ".join(quoted), limit, from_year, sort)
+        for index, search in searches.items():
+            try:
+                found, out["total_hits"][index] = search()
+                papers += found
+            except Exception as e:
+                out["problems"][index] = f"{type(e).__name__}: {str(e)[:200]}"
+        out["note"] = "Europe PMC searches full texts of biomedical papers, OpenAlex mostly titles and abstracts. A mention is not proof of use; papers calling the dataset by another name are missing."
+        return out | {"papers": [p.as_dict() for p in {p.ref: p for p in papers}.values()]}
 
-    def _europepmc(self, query, limit, from_year):
+    def citing(self, paper: Paper, sort: str | None = None, limit: int = 8, query: str | None = None) -> dict:
+        if not paper.doi:
+            raise ValueError(f"{paper.ref} has no DOI, its citations cannot be looked up.")
+        work = self.http.get_json(f"{self.OPENALEX}/doi:{paper.doi}", select="id,cited_by_count,counts_by_year")
+        found, total = self._openalex(query, limit, None, sort, work["id"].rpartition("/")[2])
+        years = {str(y["year"]): y["cited_by_count"] for y in reversed(work.get("counts_by_year") or [])}
+        return {"cited_by": work["cited_by_count"], "citations_by_year": years, "matching": total, "papers": [p.as_dict() for p in found]}
+
+    MAX_READ = 14000
+
+    def read(self, paper: Paper, about: list[str], body: list[tuple[str, str]], problem: str | None = None) -> dict:
+        """The abstract, the paragraphs that mention the given words, and then as much of the main sections as fits."""
+        sections = [{"section": "Abstract", "text": paper.abstract or "[no abstract]"}]
+        out = {"ref": paper.ref, "title": paper.title, "year": paper.year, "full_text": False, "sections": sections}
+        if problem:
+            return out | {"note": f"The full text could not be fetched now ({problem}); only the abstract was read. Try once more later."}
+        if not body:
+            return out | {"note": "No open full text at Europe PMC; only the abstract could be read. Say so where it matters."}
+        words, room, used = [], self.MAX_READ, set()
+        for phrase in map(str.lower, about):
+            # A list of words given as one phrase matches nothing; look for the words then.
+            whole = any(phrase in text.lower() for _, text in body)
+            words += [phrase] if whole else [w for w in phrase.split() if len(w) > 3]
+
+        def rank(i: int) -> int:
+            title, text = body[i][0].lower(), body[i][1].lower()
+            if matches := sum(w in text for w in words):
+                return -matches
+            for n, key in enumerate(("conclu", "result", "discussion", "limitation", "method", "material"), 1):
+                if key in title:
+                    return n
+            return 9
+
+        for i in sorted(range(len(body)), key=lambda i: (rank(i), i)):
+            if len(body[i][1]) <= room:
+                used.add(i)
+                room -= len(body[i][1])
+            if room < 200:
+                break
+        sections += [{"section": body[i][0], "text": body[i][1]} for i in sorted(used)]
+        out["full_text"] = True
+        if len(used) < len(body):
+            out["note"] = f"{len(body) - len(used)} of {len(body)} paragraphs are not shown; use other --about words to see them."
+        return out
+
+    def full_text(self, paper: Paper) -> list[tuple[str, str]]:
+        """[(section title, paragraph)] or empty if there is no open full text."""
+        if not paper.pmcid and paper.doi:
+            hits = self.http.get_json(self.EPMC, query=f'DOI:"{paper.doi}"', format="json", resultType="lite", pageSize=1)["resultList"]["result"]
+            if hits and hits[0].get("isOpenAccess") == "Y":
+                paper.pmcid = hits[0].get("pmcid")
+        if not paper.pmcid:
+            return []
+        url = f"{self.EPMC.rpartition('/')[0]}/{paper.pmcid}/fullTextXML"
+        try:
+            # This server sometimes hangs, and a paper is often read twice with different words.
+            root = ET.fromstring(self.http.cached(f"paper-{paper.pmcid}", lambda: self.http.request("GET", url, timeout=15).text, hours=720))
+        except ET.ParseError:
+            return []
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code == 404:
+                return []
+            raise
+        out = []
+
+        def walk(node, title: str) -> None:
+            for child in node:
+                if child.tag == "sec":
+                    own = _plain(child.find("title"))
+                    walk(child, f"{title} > {own}" if title and own else own or title)
+                elif child.tag == "p":
+                    out.append((title, _plain(child)))
+                elif child.tag == "table-wrap":
+                    rows = [" | ".join(_plain(c) for c in tr if c.tag in ("td", "th")) for tr in child.iter("tr")]
+                    out.append((title, f"{_plain(child.find('label'))} {_plain(child.find('caption'))}\n" + "\n".join(rows)))
+                elif child.tag in ("list", "list-item", "fig", "caption", "boxed-text", "disp-quote"):
+                    walk(child, title)
+
+        body = root.find(".//body")
+        if body is not None:
+            walk(body, "")
+        return [(title, text[:6000]) for title, text in out if text.strip()]
+
+    def _europepmc(self, query, limit, from_year, sort=None):
         q = f"({query})" + (f" AND FIRST_PDATE:[{from_year}-01-01 TO 3000-01-01]" if from_year else "")
-        data = self.http.get_json(self.EPMC, query=q, format="json", resultType="core", pageSize=limit)
+        order = {"cited": "CITED desc", "newest": "P_PDATE_D desc", "oldest": "P_PDATE_D asc"}.get(sort)
+        extra = {"sort": order} if order else {}
+        data = self.http.get_json(self.EPMC, query=q, format="json", resultType="core", pageSize=limit, **extra)
         out = []
         for r in data["resultList"]["result"]:
             doi = normalize_doi(r.get("doi"))
@@ -82,14 +184,22 @@ class Literature:
                     url=f"https://doi.org/{doi}" if doi else f"https://europepmc.org/article/{r['source']}/{r['id']}",
                     cited_by=r.get("citedByCount"),
                     abstract=clean_text(r.get("abstractText")),
+                    pmcid=r.get("pmcid") if r.get("isOpenAccess") == "Y" else None,
                 )
             )
         return out, data["hitCount"]
 
-    def _openalex(self, query, limit, from_year):
-        params = {"search": query, "per-page": limit}
-        if from_year:
-            params["filter"] = f"from_publication_date:{from_year}-01-01"
+    def _openalex(self, query, limit, from_year, sort=None, cites=None):
+        params = {"per-page": limit}
+        if query:
+            params["search"] = query
+        filters = [f"from_publication_date:{from_year}-01-01"] if from_year else []
+        if cites:
+            filters.append(f"cites:{cites}")
+        if filters:
+            params["filter"] = ",".join(filters)
+        if order := {"cited": "cited_by_count:desc", "newest": "publication_date:desc", "oldest": "publication_date:asc"}.get(sort):
+            params["sort"] = order
         if key := os.environ.get("OPENALEX_API_KEY"):
             params["api_key"] = key
         data = self.http.get_json(self.OPENALEX, **params)
@@ -112,6 +222,10 @@ class Literature:
                 )
             )
         return out, data["meta"]["count"]
+
+
+def _plain(node) -> str:
+    return "" if node is None else re.sub(r"\s+", " ", "".join(node.itertext())).strip()
 
 
 def _short(names: list[str]) -> str:

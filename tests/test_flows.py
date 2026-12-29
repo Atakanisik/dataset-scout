@@ -1,10 +1,11 @@
 import json
 import re
 from datetime import date
+from typing import get_args
 
 import pytest
 
-from biomed_data_scout import cli, render
+from biomed_data_scout import cli, dossier, render, render_dataset
 from biomed_data_scout.catalog import Catalog
 from biomed_data_scout.config import load
 from biomed_data_scout.i18n import TR
@@ -366,7 +367,11 @@ def test_report_language_follows_the_request(scout, tmp_path):
 
 def test_turkish_covers_all_fixed_text(pytestconfig):
     source = (pytestconfig.rootpath / "src/biomed_data_scout/render.py").read_text(encoding="utf-8")
+    source += (pytestconfig.rootpath / "src/biomed_data_scout/render_dataset.py").read_text(encoding="utf-8")
     texts = set(re.findall(r"""\bt\(["']([^"']+)["']\)""", source)) | set(render.VERDICTS.values())
+    texts |= set(re.findall(r'\("([A-Z][^"]+)", [xr]\.', source)) | set(render_dataset.DIMENSION_NAMES.values()) | set(render_dataset.BASIS.values())
+    for model, field in ((dossier.Usability, "verdict"), (dossier.StudyUse, "use"), (dossier.Idea, "novelty"), (dossier.Idea, "feasibility")):
+        texts |= set(get_args(model.model_fields[field].annotation))
     cfg = load(pytestconfig.rootpath / "config.yaml")
     for category in cfg.categories.values():
         texts |= {category.name} | {a.name for a in category.axes} | {v for a in category.axes for v in a.values}

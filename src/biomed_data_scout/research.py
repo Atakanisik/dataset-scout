@@ -142,9 +142,12 @@ class Session:
         self.recent_since = months_ago(today, cfg.ask.recent_months)
         self.read: set[str] = set()
         self.source_problems: dict[str, str] = {}
-        self.report: Report | None = None
+        self.report: BaseModel | None = None
         self.unresolved: list[str] = []
         self.rejections = 0
+        self.kind = "research"
+        # What the single-dataset steps (dossier.py) have seen; the checks compare the report with it.
+        self.evidence: dict = {"versions": {}, "files": {}, "tables": {}, "contents": {}, "texts": {}, "citations": {}, "queries": []}
 
     def functions(self) -> dict[Callable[..., str], str]:
         """The research steps and their descriptions. The API agent uses them as tools, Claude Code from the command line."""
@@ -181,6 +184,7 @@ class Session:
 
         def search_literature(query: str, from_year: int | None = None, limit: int = 8) -> str:
             self.log(f"searching literature: {query}")
+            self.evidence["queries"].append(query)
             return json.dumps(self.literature.search(query, max(1, min(limit, 20)), from_year), ensure_ascii=False)
 
         def find_papers_using_dataset(key: str) -> str:

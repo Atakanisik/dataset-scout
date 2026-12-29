@@ -75,6 +75,8 @@ def save_session(path: Path, goal: str, s: Session) -> None:
             "read": sorted(s.read),
             "source_problems": s.source_problems,
             "rejections": s.rejections,
+            "kind": s.kind,
+            "evidence": s.evidence,
         },
     )
 
@@ -88,6 +90,7 @@ def load_session(path: Path, cfg, catalog, literature, log) -> tuple[str, Sessio
     catalog.seen = {d.key: d for d in map(_load, data["datasets"])}
     literature.papers = {p["ref"]: Paper(**p) for p in data["papers"]}
     s.read, s.source_problems, s.rejections = set(data["read"]), data["source_problems"], data["rejections"]
+    s.kind, s.evidence = data["kind"], data["evidence"]
     return data["goal"], s
 
 

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from urllib.parse import quote
+
+from ..files import File
 from ..models import Dataset, clean_text, parse_date
-from .base import Source, in_range
+from .base import Source, SourceUnavailable, in_range
 
 
 class HuggingFace(Source):
@@ -44,3 +47,18 @@ class HuggingFace(Source):
         dataset.size_bytes = r.get("usedStorage")
         dataset.extra |= {"detailed": True, "files": files[:30]}
         return dataset
+
+    def fetch(self, id):
+        return self._convert(self.http.get_json(f"{self.URL}/{id}"))
+
+    def versions(self, dataset):
+        commits = self.http.get_json(f"{self.URL}/{dataset.id}/commits/main")
+        rows = [{"version": clean_text(c.get("title"))[:80], "date": c["date"][:10]} for c in commits]
+        return sorted(rows, key=lambda v: v["date"])
+
+    def files(self, dataset):
+        if dataset.access == "gated":
+            raise SourceUnavailable("The files need approved access on Hugging Face.")
+        rows = self.http.get_json(f"{self.URL}/{dataset.id}/tree/main", recursive="true")
+        base = f"https://huggingface.co/datasets/{dataset.id}/resolve/main/"
+        return [File(f["path"], f.get("size"), base + quote(f["path"]), f.get("oid")) for f in rows if f["type"] == "file"]

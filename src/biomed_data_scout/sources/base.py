@@ -4,6 +4,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from datetime import date
 
+from ..files import File
 from ..http import Http
 from ..models import Dataset, contains_term
 
@@ -35,6 +36,21 @@ class Source(ABC):
     def details(self, dataset: Dataset) -> Dataset:
         """Completes the record for sources whose search omits the description."""
         return dataset
+
+    def fetch(self, id: str) -> Dataset | None:
+        """The record with this id, or None if the source has none."""
+        raise SourceUnavailable(f"{self.name} records cannot be opened directly; use `find`.")
+
+    def files(self, dataset: Dataset) -> list[File]:
+        raise SourceUnavailable(f"{self.name} gives no file list; see the dataset's own page.")
+
+    def folder(self, dataset: Dataset, path: str) -> list[File]:
+        """Files in one folder ("name/"), for sources whose `files` shows only the top level."""
+        raise SourceUnavailable(f"There is no folder {path} in the file list of {self.name}.")
+
+    def versions(self, dataset: Dataset) -> list[dict]:
+        """[{"version": ..., "date": "YYYY-MM-DD"}], oldest first; empty if the source does not say."""
+        return []
 
 
 def in_range(d: Dataset, since: date | None, until: date | None) -> bool:

@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from datetime import date
 
+from ..files import File
 from ..models import Dataset, clean_text, normalize_doi, parse_date
-from .base import Source, in_range, rank_locally
+from .base import Source, SourceUnavailable, in_range, rank_locally
 
 _FIELDS = "id created publishDate latestSnapshot{tag size description{Name Authors DatasetDOI License} summary{modalities subjects tasks}}"
 
@@ -75,6 +76,39 @@ class OpenNeuro(Source):
         query = "query($id:ID!){dataset(id:$id){latestSnapshot{readme}}}"
         data = self.http.post_json(self.URL, {"query": query, "variables": {"id": dataset.id}})
         snap = ((data.get("data") or {}).get("dataset") or {}).get("latestSnapshot") or {}
-        dataset.description = f"{dataset.description} README: {clean_text(snap.get('readme')) or '[yok]'}"
+        dataset.description = f"{dataset.description} README: {clean_text(snap.get('readme')) or '[none]'}"
         dataset.extra["readme"] = "added to the description"
         return dataset
+
+    def _dataset(self, id: str, fields: str) -> dict | None:
+        data = self.http.post_json(self.URL, {"query": "query($id:ID!){dataset(id:$id){%s}}" % fields, "variables": {"id": id}})
+        return (data.get("data") or {}).get("dataset")
+
+    def fetch(self, id):
+        return self._convert(self._dataset(id, _FIELDS))
+
+    def versions(self, dataset):
+        rows = (self._dataset(dataset.id, "snapshots{tag created}") or {}).get("snapshots") or []
+        return sorted(({"version": s["tag"], "date": s["created"][:10]} for s in rows), key=lambda v: v["date"])
+
+    def files(self, dataset):
+        # Top level only; that is where BIDS keeps participants.tsv and the descriptions.
+        return [f for _, f in self._list(dataset.id, None, "")]
+
+    def folder(self, dataset, path):
+        tree, done = None, ""
+        for part in path.strip("/").split("/"):
+            done += part + "/"
+            tree = next((id for id, f in self._list(dataset.id, tree, done[: -len(part) - 1]) if f.path == done), None)
+            if tree is None:
+                raise SourceUnavailable(f"OpenNeuro has no folder {done}")
+        return [f for _, f in self._list(dataset.id, tree, done)]
+
+    def _list(self, id: str, tree: str | None, prefix: str) -> list[tuple[str, File]]:
+        body = {
+            "query": "query($id:ID!,$tree:String){dataset(id:$id){latestSnapshot{files(tree:$tree){id filename size directory urls}}}}",
+            "variables": {"id": id, "tree": tree},
+        }
+        dataset = (self.http.post_json(self.URL, body).get("data") or {}).get("dataset") or {}
+        rows = (dataset.get("latestSnapshot") or {}).get("files") or []
+        return [(f["id"], File(prefix + f["filename"] + "/" * f["directory"], f.get("size"), (f.get("urls") or [None])[0])) for f in rows]

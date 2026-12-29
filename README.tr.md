@@ -28,6 +28,16 @@ ya da kategorilerindeki yenileri taratmak için:
 /daily-scan
 ```
 
+Aklında belli bir veri seti varsa linkini, DOI'sini veya adını ver:
+
+| Komut | Ne verir |
+|---|---|
+| `/check-usability PTB-XL` | Veri seti var mı, dosyalarından ölçülen kalitesi, ne için kullanılabilir ve kullanılamaz |
+| `/check-history PTB-XL` | Ne zaman yayımlandı ve değişti, kimler kullandı, ne sordular, ne buldular |
+| `/create-idea PTB-XL` | Literatürde açık kalan boşluklar için, mevcut çalışmalarla sınanmış yeni araştırma fikirleri |
+
+Aklındakini de ekleyebilirsin: `/check-usability PTB-XL aritmi sınıflandırmak istiyorum`, `/create-idea PTB-XL yüksek lisans tezi düzeyinde`.
+
 Komut yerine düz cümleyle de sorabilirsin. **Hangi dilde yazarsan rapor o dilde gelir.** Sabit başlıklar İngilizce ve Türkçe var; diğer dillerde başlıklar İngilizce kalır. Gerekli paketler ilk çalıştırmada `.venv` klasörüne kurulur. Raporlar `reports/` altına yazılır.
 
 Claude masaüstü uygulamasında veya [claude.ai/code](https://claude.ai/code)'da da çalışır. Bulutta önce [ağ iznini](#bulutta-ağ-izni) açman gerekir.
@@ -44,6 +54,11 @@ Kullanım, senin Claude planının limitinden düşer. Çok kayıt çıkan günl
 
 **Yeni çıkanları tarar.** `config.yaml` içindeki kategorilerde yeni çıkan veri setlerini bulur, 12 puan üzerinden değerlendirir, çalışmaya değer olanları öne alıp kategorilere göre düzenler. Bir kez bildirilen veri seti yeniden bildirilmez.
 
+**Tek bir veri setini inceler.**
+- *Kullanılabilirlik:* Etiket kalitesi, ölçek, veri sızıntısına karşı güvenlik gibi sekiz boyutu puanlar; her birinin dosyalarda mı görüldüğünü yoksa yalnızca kaynağın beyanı mı olduğunu yazar. Eksik değerler, yinelenenler, sınıf sayıları ve kişi başına kayıt, tablolardan ölçülür. Büyük arşivlerin içine indirmeden bakılır.
+- *Tarihçe:* Sürümler, kullanan çalışmaların soruları ve bulguları, sonuçların çeliştiği yerler, kimsenin sormamış göründüğü sorular.
+- *Fikirler:* Biyomedikal ve elektrik-elektronik mühendisliği, sinyal ve görüntü işleme ve yapay zekâ uzmanı gibi çalışır. Her fikir dayandığı mekanizma, yöntem, değerlendirme, en yakın çalışma, riskler ve ilk adımla gelir. Zaten yapılmış olduğu anlaşılan fikirler de listelenir.
+
 Aramayı ve denetimi projedeki Python programı, okuyup değerlendirmeyi Claude yapar.
 
 ## Yanlış bilgiye karşı önlemler
@@ -52,9 +67,11 @@ Aramayı ve denetimi projedeki Python programı, okuyup değerlendirmeyi Claude 
 - "Son 6 ay" ayrımını Claude değil, kaydın tarihi belirler. Tarihin ne anlama geldiği (ilk yayın, yeni sürüm, güncelleme) yanında yazar.
 - Claude her veri seti için kayıttan birebir alıntı vermek zorundadır; alıntı kayıtta yoksa rapor geri çevrilir.
 - Yalnızca gerçekten bulunan makalelere atıf yapılabilir.
+- Tarihçede bulgu olarak verilen her sayı o makalenin metninde geçmek zorundadır; tam metnin mi yoksa yalnızca özetin mi okunduğu yazar.
+- Bir fikir, yenilik için listelenen aramalar gerçekten yapılmış ve en yakın makaleler açılmışsa kabul edilir.
 - Taranamayan kaynak raporda açıkça belirtilir.
 
-**Sınırı:** Agent açıklamaları ve makale özetlerini okur, veri dosyalarını açıp incelemez. Bu denetimler uydurma kaynağı engeller ama yorumun doğruluğunu garanti etmez. Bir çalışmaya başlamadan önce veri setini ve atıfları kendin kontrol et.
+**Sınırları:** `/find-datasets` ve `/daily-scan` açıklamaları ve özetleri okur, veri dosyalarını açmaz. `/check-usability` ve `/create-idea` dosya listelerini, tabloları ve metin dosyalarını da okur ama sinyallerin ve görüntülerin kendisini incelemez. Erişim izni isteyen dosyalar ve tam metni açık olmayan makaleler ona da kapalıdır. "Yeni" demek, listelenen aramalarda bulunmadı demektir; hiç yapılmamış demek değildir. Bu denetimler uydurma kaynağı engeller ama yorumun doğruluğunu garanti etmez. Bir çalışmaya başlamadan önce veri setini ve atıfları kendin kontrol et.
 
 ## Kaynaklar
 
@@ -94,6 +111,15 @@ api.datacite.org
 www.kaggle.com
 www.ebi.ac.uk
 api.openalex.org
+```
+
+`/check-usability` ve `/create-idea` dosyaların içine bakabilsin diye, dosyaların durduğu sunucuları da ekle:
+
+```
+s3.amazonaws.com
+prod-dcd-datasets-public-files-eu-west-1.s3.eu-west-1.amazonaws.com
+ndownloader.figshare.com
+us.aws.cdn.hf.co
 ```
 
 **Allow package managers** işaretli kalsın. Kendi bilgisayarında bu ayar gerekmez.

@@ -8,6 +8,7 @@ import httpx
 
 from .http import RETRY
 from .models import Dataset, deduplicate
+from .resolve import resolve
 from .sources import Source, SourceUnavailable
 
 
@@ -59,6 +60,32 @@ class Catalog:
             merged[i] = self.seen.setdefault(d.key, d)
         return SearchResult(merged, problems, [(s.name, t) for s in chosen for t in s.truncated])
 
+    @property
+    def http(self):
+        return self.sources[0].http
+
+    def source(self, name: str) -> Source:
+        found = next((s for s in self.sources if s.name == name), None)
+        if found is None:
+            raise ValueError(f"The source {name} is not enabled in config.yaml.")
+        return found
+
     def details(self, key: str) -> Dataset:
         d = self.seen[key]
-        return next(s for s in self.sources if s.name == d.source).details(d)
+        return self.source(d.source).details(d)
+
+    def open(self, reference: str) -> Dataset:
+        """The record behind a link, DOI or key, whether or not a search found it."""
+        if reference in self.seen:
+            return self.details(reference)
+        name, id = resolve(reference, [s.name for s in self.sources])
+        try:
+            d = self.source(name).fetch(id)
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code not in (400, 404, 410):
+                raise
+            d = None
+        if d is None:
+            raise ValueError(f"No dataset found at {name} for {id}.")
+        self.seen[d.key] = d
+        return self.details(d.key)

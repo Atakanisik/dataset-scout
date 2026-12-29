@@ -37,11 +37,19 @@ class DataCite(Source):
             self.truncated.append(", ".join(terms))
         yield from filter(None, map(self._convert, rows))
 
-    def _convert(self, row: dict) -> Dataset | None:
+    def fetch(self, id):
+        row = self.http.get_json(f"{self.URL}/{id}")["data"]
+        d = self._convert(row, strict=False)
+        if d:
+            related = (row["attributes"].get("relatedIdentifiers") or [])[:10]
+            d.extra["related"] = [f"{x.get('relationType')} {x.get('relatedIdentifier')}" for x in related]
+        return d
+
+    def _convert(self, row: dict, strict: bool = True) -> Dataset | None:
         a = row["attributes"]
         doi, published = normalize_doi(a.get("doi")), parse_date(a.get("registered") or a.get("created"))
         title = clean_text(next((t.get("title") for t in a.get("titles") or []), ""))
-        if not doi or not published or not title or doi.split("/")[0] in self.COVERED or is_supplement(title):
+        if not doi or not published or not title or strict and (doi.split("/")[0] in self.COVERED or is_supplement(title)):
             return None
         publisher = a.get("publisher")
         return Dataset(

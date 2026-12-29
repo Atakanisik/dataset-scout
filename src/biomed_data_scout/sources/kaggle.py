@@ -51,3 +51,6 @@ class Kaggle(Source):
             tags=[t["name"] for t in r.get("tags") or [] if t.get("name")],
             extra={k: r.get(k) for k in ("usabilityRating", "downloadCount", "voteCount") if r.get(k) is not None},
         )
+
+    def fetch(self, id):
+        return next((d for d in self.search(id.rpartition("/")[2].replace("-", " "), None, None, 100) if d.id == id), None)
