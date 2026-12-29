@@ -11,7 +11,7 @@ Açık bilimsel veri setlerini her gün tarayan, yenileri akademik ölçütlerle
 Gerekenler: Claude Code'u kapsayan bir Claude planı ve Python 3.11+ (ya da [uv](https://docs.astral.sh/uv/)).
 
 ```bash
-git clone <bu deponun adresi>
+git clone https://github.com/Atakanisik/dataset-scout.git
 cd dataset-scout
 claude
 ```
