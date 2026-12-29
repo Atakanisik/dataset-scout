@@ -290,6 +290,33 @@ def test_history_flow(scout):
     assert "**P1**" in text and "**P2**" in text and "(full text read)" in text
 
 
+def test_history_can_be_limited_to_the_last_years(scout, monkeypatch, fake_http):
+    urls = []
+    monkeypatch.setattr(cli, "today_utc", lambda: date(2026, 12, 29))
+    monkeypatch.setattr(cli, "Http", lambda **kw: fake_http(lambda r: urls.append(httpx.QueryParams(r.url.query)) or respond(r)))
+    assert "since: 2025-12-29 (last 1 years)" in scout("start", "mini", "--kind", "history", "--years", "1")[1]
+    scout("open", "-s", "mini", "physionet:mini")
+    urls.clear()
+    scout("used-by", "-s", "mini", "physionet:mini", "--name", "MiniECG")
+    scout("cited-by", "-s", "mini", "P1")
+    sent = [u.get("query", "") + u.get("filter", "") for u in urls]
+    assert any("FIRST_PDATE:[2025-12-29" in x for x in sent)
+    assert sum("from_publication_date:2025-12-29" in x for x in sent) == 2  # used-by and cited-by
+    scout("read", "-s", "mini", "P1", "--about", "MiniECG")
+    code, out = scout.submit("mini", history())
+    assert code == 1 and "before the chosen period" in out and "adding --all-years" in out
+    urls.clear()
+    scout("used-by", "-s", "mini", "physionet:mini", "--name", "MiniECG", "--all-years")
+    assert urls and not any("2025-12-29" in str(u) for u in urls)
+    code, text = scout.submit("mini", history(use="introduced it"))
+    assert code == 0 and "**Period covered:** 2025-12-29 – 2026-12-29." in text
+
+
+def test_period_belongs_to_history(scout):
+    assert scout("start", "mini", "--kind", "ideas", "--years", "5")[0] == 1
+    assert scout("start", "mini", "--kind", "history", "--years", "0")[0] == 1
+
+
 def test_paper_that_cannot_be_fetched_is_not_called_closed(scout, monkeypatch, fake_http):
     def hanging(request):
         if "fullTextXML" in str(request.url):

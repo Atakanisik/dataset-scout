@@ -60,6 +60,9 @@ kinds of question; 6-15 papers for a well used dataset. If it has hardly been us
 - `question` is what the authors asked, `findings` what they found, with their own numbers and how they split the data if stated. \
 Every number in `findings` is checked against the paper's text: write it as the paper does, no rounding.
 - `quote` is an exact sentence or part of one from the paper that shows how the dataset was used or what was found.
+- If the session is limited to a period, `studies` covers only that period, plus the paper that introduced the dataset. Origin and \
+versions are told in full. Say in the summary which period is covered, and what changed within it. `not_asked` must hold for all years: \
+look for each such question with --all-years too, and drop it if an older study asked it.
 - In the synthesis compare: which questions keep being asked, where results agree or conflict and why (split, version, metric), which \
 practice makes results look better than they are, and what has not been asked. Results from different splits or versions are not comparable; say so.
 {COMMON}"""
@@ -291,16 +294,26 @@ def measure(s: Session, key: str, path: str, other: str | None, column: str | No
     return _show(out)
 
 
-def used_by(s: Session, key: str, names: list[str], sort: str, limit: int, from_year: int | None) -> str:
+def _period(s: Session, all_years: bool, from_year: int | None = None) -> str | None:
+    """First day to search from: the session's own period (`start --years`) unless all years are asked for."""
+    if all_years:
+        s.evidence["all_years"] = True
+        return None
+    return max(filter(None, [s.evidence["since"], f"{from_year}-01-01" if from_year else None]), default=None)
+
+
+def used_by(s: Session, key: str, names: list[str], sort: str, limit: int, from_year: int | None, all_years: bool = False) -> str:
     d = _dataset(s, key)
     s.log(f"searching papers that use: {', '.join(names) or d.title}")
     s.evidence["queries"] += names
-    return _show(s.literature.using_dataset(d, max(1, min(limit, 20)), names, sort, from_year))
+    since = _period(s, all_years, from_year)
+    return _show({"published_since": since or "any date"} | s.literature.using_dataset(d, max(1, min(limit, 20)), names, sort, since))
 
 
-def cited_by(s: Session, ref: str, sort: str, limit: int, query: str | None) -> str:
+def cited_by(s: Session, ref: str, sort: str, limit: int, query: str | None, all_years: bool = False) -> str:
     s.log(f"searching papers that cite: {ref}")
-    out = s.literature.citing(_paper(s, ref), sort, max(1, min(limit, 20)), query)
+    since = _period(s, all_years)
+    out = {"published_since": since or "any date"} | s.literature.citing(_paper(s, ref), sort, max(1, min(limit, 20)), query, since)
     s.evidence["citations"][ref] = {"total": out["cited_by"], "years": out["citations_by_year"]}
     if query:
         s.evidence["queries"].append(query)
@@ -402,9 +415,15 @@ def _history_problems(s: Session, r: History, unknown: list[str]) -> list[str]:
     out += [f"{ref} is listed twice." for ref in sorted({x for x in refs if refs.count(x) > 1})]
     if not s.evidence["queries"]:
         out.append("No search by the dataset's name was made (`used-by --name`).")
+    since = s.evidence["since"]
+    if since and r.not_asked and not s.evidence["all_years"]:
+        out.append("not_asked must hold for all years, but only the chosen period was searched. Look for these questions with `used-by` or `cited-by --query`, adding --all-years.")
     for x in r.studies:
         if x.ref in unknown:
             continue
+        year = s.literature.papers[x.ref].year
+        if since and year and year < int(since[:4]) and x.use != "introduced it":
+            out.append(f"{x.ref} is from {year}, before the chosen period (since {since}). Leave it out of `studies`; the synthesis may still cite it.")
         source = paper_text(s, x.ref)
         if not is_verbatim(x.quote, source):
             out.append(f"{x.ref}: this quote is not verbatim in the text that was read: {x.quote[:150]!r}")

@@ -1,56 +1,119 @@
 # biomed-data-scout
 
-An AI agent that scans open biomedical data repositories every day, tells you which new datasets are worth working on, and proposes studies for your research goal, with the literature behind them.
-
 [Türkçe README](README.tr.md)
 
-**No API key needed.** Open the project in [Claude Code](https://claude.com/claude-code) and it runs on your own Claude account.
+## Purpose
 
-## Getting started
+Finding the right open dataset for a biomedical study takes days: it means searching many repositories by hand, working out what the files really contain, and reading who has already done what with them. **biomed-data-scout is an AI agent that does this groundwork for you.** It is made for researchers and students working with biomedical signals and images (ECG, EEG, EMG, wearables, radiology, pathology).
 
-You need a Claude plan that includes Claude Code, and Python 3.11+ (or [uv](https://docs.astral.sh/uv/)).
+It answers five questions:
+
+| Your question | Command |
+|---|---|
+| Which open datasets fit my research goal, and what could I study with them? | `/find-datasets` |
+| What new datasets came out, and which are worth working on? | `/daily-scan` |
+| Is this dataset good enough, and what can it not be used for? | `/check-usability` |
+| Who has used this dataset, and what did they ask and find? | `/check-history` |
+| What new research could be done with it? | `/create-idea` |
+
+Each answer is a written report with its sources, saved in `reports/`. Examples from real runs, unedited: [usability of PTB-XL](examples/check-usability-PTB-XL.tr.md) (in Turkish), [history of BUS-BRA](examples/check-history-BUS-BRA.md), [ideas for a dementia EEG dataset](examples/create-idea-dementia-EEG.md).
+
+**How it is built.** Claude is the brain: it decides what to search, reads, and judges. The Python program in this repository gives it its tools and checks its work: it searches the sources, measures the files, and sends a report back if a quote or number in it is not in the source. The skill files in `.claude/skills/` only describe each task. **It runs in [Claude Code](https://claude.com/claude-code) on your own Claude account; no API key is needed.**
+
+## Installation
+
+You need:
+- A Claude plan that includes Claude Code (Pro or higher; the free plan does not include it)
+- [Python](https://www.python.org/downloads/) 3.11 or newer
+- [Git](https://git-scm.com/downloads)
+
+**1. Install Claude Code**, if you do not have it:
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash      # macOS, Linux, WSL
+irm https://claude.ai/install.ps1 | iex             # Windows PowerShell
+```
+
+**2. Download this project:**
 
 ```bash
 git clone https://github.com/Atakanisik/dataset-scout.git biomed-data-scout
 cd biomed-data-scout
+```
+
+**3. Install the packages and check the sources:**
+
+```bash
+python3 scout.py sources        # on Windows: python scout.py sources
+```
+
+The first run installs everything the project needs (`httpx`, `pydantic`, `PyYAML`, `openpyxl`) into the `.venv` folder of the project; you do not install any library yourself. Then a ✓ is shown for every source that works. `✗ kaggle` is normal without a [Kaggle key](#without-claude); the others work without it.
+
+**4. Start Claude Code in this folder** and sign in with your Claude account when asked:
+
+```bash
 claude
 ```
 
-Then state your goal:
+To update later: `git pull`. It also works in the Claude desktop app and at [claude.ai/code](https://claude.ai/code); in the cloud you first need to open [network access](#network-access-in-the-cloud).
+
+## Usage
+
+Type a command in Claude Code. Give a dataset by its link, DOI or name.
+
+### `/find-datasets`: datasets for a goal
 
 ```
 /find-datasets I want to predict muscle fatigue from wearable EMG, independent of the subject
 ```
 
-or scan your categories for new datasets:
+Lists suitable datasets of the last 6 months first, then older ones, and proposes studies.
+
+### `/daily-scan`: what is new
 
 ```
 /daily-scan
+/daily-scan at most 15 records
 ```
 
-Already have a dataset in mind? Give its link, DOI or name:
+Scans the [categories](#categories) for new datasets and scores them. What does not fit in the limit waits for the next run. It can also run [every day by itself](#every-day-automatically).
 
-| Command | What you get |
-|---|---|
-| `/check-usability PTB-XL` | Whether it exists, its quality measured from its files, what it can and cannot be used for |
-| `/check-history PTB-XL` | When it was published and changed, who used it, what they asked and found |
-| `/create-idea PTB-XL` | Novel research ideas for the gaps left in the literature, each tested against existing work |
+### `/check-usability`: is this dataset good enough?
 
-You can add what you have in mind: `/check-usability PTB-XL for training an arrhythmia classifier`, `/create-idea PTB-XL at master's thesis level`.
+```
+/check-usability PTB-XL
+/check-usability PTB-XL for training an arrhythmia classifier
+```
 
-Each of these takes about 5-15 minutes, because it reads the files and the papers.
+Says whether the dataset exists, measures its quality, and lists what it can and cannot be used for.
 
-Unedited reports from real runs: [usability of PTB-XL](examples/check-usability-PTB-XL.tr.md) (asked in Turkish), [history of BUS-BRA](examples/check-history-BUS-BRA.md), [ideas for a dementia EEG dataset](examples/create-idea-dementia-EEG.md).
+### `/check-history`: what has been done with it?
 
-You can also just ask in plain words. **Write in your own language and the report comes in that language.** Fixed headings are available in English and Turkish; for other languages the headings stay in English.
+```
+/check-history PTB-XL
+/check-history PTB-XL last 5 years
+/check-history https://physionet.org/content/mitdb/1.0.0/ last 10 years
+```
 
-The required packages are installed into `.venv` on the first run. Reports are written to `reports/`.
+Tells when the dataset was published and changed, which studies used it, what they asked and what they found. **With a period such as "last 5 years" or "last 10 years" only studies from that period are covered;** any number of years works. Without one, all years are covered. The paper that introduced the dataset is always included, and a question is called unasked only after older studies were searched too.
 
-It also works in the Claude desktop app and at [claude.ai/code](https://claude.ai/code). In the cloud you first need to open [network access](#network-access-in-the-cloud).
+### `/create-idea`: what could be done next?
 
-Usage counts toward your own Claude plan's limits. On busy days you can cap it with `/daily-scan at most 15 records`; the rest queues for the next run.
+```
+/create-idea PTB-XL
+/create-idea PTB-XL at master's thesis level
+```
 
-## What it does
+Proposes novel research ideas for the gaps in the literature, each tested against existing work.
+
+### Good to know
+
+- **Language:** write in your own language and the report comes in that language. Fixed headings exist in English and Turkish; for other languages they stay in English.
+- **Plain words work too:** "who has used the BUS-BRA dataset in the last 5 years?"
+- **Time:** the three commands for a single dataset take about 5-15 minutes each, because they read files and papers.
+- **Cost:** usage counts toward your own Claude plan's limits.
+
+## What the reports contain
 
 **You state a goal, it does the research.** The report contains:
 - Suitable datasets **published in the last 6 months** and, separately, **older but suitable** ones
@@ -64,8 +127,6 @@ Usage counts toward your own Claude plan's limits. On busy days you can cap it w
 - *Usability:* scores eight dimensions such as label quality, scale and leakage safety, and says for each whether it was seen in the files or only stated by the source. Missing values, duplicates, class counts, recordings per person and whether a supplied split keeps people apart are measured from the metadata tables; large archives are looked into without downloading them.
 - *History:* versions, the studies that used it with their questions and findings, where results conflict, and what nobody seems to have asked.
 - *Ideas:* works as an expert in biomedical and electrical engineering, signal and image processing and AI. Every idea comes with its mechanism, method, evaluation, closest work, risks and a first step. Ideas that turned out to exist already are listed too.
-
-The Python program in this repository does the searching and checking; Claude does the reading and judging.
 
 ## Safeguards against made-up information
 

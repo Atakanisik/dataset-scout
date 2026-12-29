@@ -57,22 +57,22 @@ class Literature:
         papers, totals, problems = [], {}, {}
         for name, fn in (("europepmc", self._europepmc), ("openalex", self._openalex)):
             try:
-                found, totals[name] = fn(query, limit, from_year)
+                found, totals[name] = fn(query, limit, f"{from_year}-01-01" if from_year else None)
                 papers += found
             except Exception as e:
                 problems[name] = f"{type(e).__name__}: {str(e)[:200]}"
         unique = list({p.ref: p for p in papers}.values())
         return {"query": query, "total_hits": totals, "problems": problems, "papers": [p.as_dict() for p in unique]}
 
-    def using_dataset(self, d: Dataset, limit: int = 8, names: list[str] | None = None, sort: str | None = None, from_year: int | None = None) -> dict:
+    def using_dataset(self, d: Dataset, limit: int = 8, names: list[str] | None = None, sort: str | None = None, since: str | None = None) -> dict:
         """Papers whose full text (Europe PMC) or title and abstract (OpenAlex) mention the dataset by DOI or name."""
         names = [n.replace('"', "") for n in names or []]
         quoted = [f'"{n}"' for n in names or [d.title.replace('"', "")]]
         papers: list[Paper] = []
         out = {"total_hits": {}, "problems": {}}
-        searches = {"europepmc": lambda: self._europepmc(" OR ".join(quoted + ([f'"{d.doi}"'] if d.doi else [])), limit, from_year, sort)}
+        searches = {"europepmc": lambda: self._europepmc(" OR ".join(quoted + ([f'"{d.doi}"'] if d.doi else [])), limit, since, sort)}
         if names:
-            searches["openalex"] = lambda: self._openalex(" OR ".join(quoted), limit, from_year, sort)
+            searches["openalex"] = lambda: self._openalex(" OR ".join(quoted), limit, since, sort)
         for index, search in searches.items():
             try:
                 found, out["total_hits"][index] = search()
@@ -82,11 +82,11 @@ class Literature:
         out["note"] = "Europe PMC searches full texts of biomedical papers, OpenAlex mostly titles and abstracts. A mention is not proof of use; papers calling the dataset by another name are missing."
         return out | {"papers": [p.as_dict() for p in {p.ref: p for p in papers}.values()]}
 
-    def citing(self, paper: Paper, sort: str | None = None, limit: int = 8, query: str | None = None) -> dict:
+    def citing(self, paper: Paper, sort: str | None = None, limit: int = 8, query: str | None = None, since: str | None = None) -> dict:
         if not paper.doi:
             raise ValueError(f"{paper.ref} has no DOI, its citations cannot be looked up.")
         work = self.http.get_json(f"{self.OPENALEX}/doi:{paper.doi}", select="id,cited_by_count,counts_by_year")
-        found, total = self._openalex(query, limit, None, sort, work["id"].rpartition("/")[2])
+        found, total = self._openalex(query, limit, since, sort, work["id"].rpartition("/")[2])
         years = {str(y["year"]): y["cited_by_count"] for y in reversed(work.get("counts_by_year") or [])}
         return {"cited_by": work["cited_by_count"], "citations_by_year": years, "matching": total, "papers": [p.as_dict() for p in found]}
 
@@ -165,8 +165,8 @@ class Literature:
             walk(body, "")
         return [(title, text[:6000]) for title, text in out if text.strip()]
 
-    def _europepmc(self, query, limit, from_year, sort=None):
-        q = f"({query})" + (f" AND FIRST_PDATE:[{from_year}-01-01 TO 3000-01-01]" if from_year else "")
+    def _europepmc(self, query, limit, since, sort=None):
+        q = f"({query})" + (f" AND FIRST_PDATE:[{since} TO 3000-01-01]" if since else "")
         order = {"cited": "CITED desc", "newest": "P_PDATE_D desc", "oldest": "P_PDATE_D asc"}.get(sort)
         extra = {"sort": order} if order else {}
         data = self.http.get_json(self.EPMC, query=q, format="json", resultType="core", pageSize=limit, **extra)
@@ -189,11 +189,11 @@ class Literature:
             )
         return out, data["hitCount"]
 
-    def _openalex(self, query, limit, from_year, sort=None, cites=None):
+    def _openalex(self, query, limit, since, sort=None, cites=None):
         params = {"per-page": limit}
         if query:
             params["search"] = query
-        filters = [f"from_publication_date:{from_year}-01-01"] if from_year else []
+        filters = [f"from_publication_date:{since}"] if since else []
         if cites:
             filters.append(f"cites:{cites}")
         if filters:

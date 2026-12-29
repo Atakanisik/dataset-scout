@@ -126,7 +126,9 @@ def _history(s: Session, r: History, d: Dataset, t: Translate) -> list[str]:
     lines += ["", safe(r.changes), ""]
     if measured := _measures(s, d, t):
         lines += [f"## {t('Measured from the files')}", ""] + measured + [""]
-    lines += [ f"## {t('Studies that used it')} ({len(r.studies)})", ""]
+    lines += [f"## {t('Studies that used it')} ({len(r.studies)})", ""]
+    if since := s.evidence["since"]:
+        lines += [f"**{t('Period covered')}:** {since} – {s.today.isoformat()}. {t('Older studies are left out, except the one that introduced the dataset.')}", ""]
     if not r.studies:
         lines += [t("No study using this dataset was found in the searches made."), ""]
     for x in sorted(r.studies, key=lambda x: (papers[x.ref].year or 9999) if x.ref in papers else 9999):

@@ -147,7 +147,7 @@ class Session:
         self.rejections = 0
         self.kind = "research"
         # What the single-dataset steps (dossier.py) have seen; the checks compare the report with it.
-        self.evidence: dict = {"versions": {}, "files": {}, "tables": {}, "measures": {}, "contents": {}, "texts": {}, "citations": {}, "queries": []}
+        self.evidence: dict = {"versions": {}, "files": {}, "tables": {}, "measures": {}, "contents": {}, "texts": {}, "citations": {}, "queries": [], "since": None, "all_years": False}
 
     def functions(self) -> dict[Callable[..., str], str]:
         """The research steps and their descriptions. The API agent uses them as tools, Claude Code from the command line."""

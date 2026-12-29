@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "biomed-data-scout"
-version = "0.2.0"
+version = "0.3.0"
 description = "Research agent that scans open biomedical datasets daily, assesses them and proposes studies"
 readme = "README.md"
 requires-python = ">=3.11"

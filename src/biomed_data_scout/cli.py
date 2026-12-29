@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from pydantic import BaseModel, ValidationError
 
 from . import dossier, render, render_dataset, sources, triage
 from .catalog import Catalog
-from .config import Config, load
+from .config import Config, load, months_ago
 from .http import Http
 from .literature import Literature
 from .llm import ModelError, Usage, make_client
@@ -31,8 +32,10 @@ def today_utc() -> date:
 def cmd_sources(args, cfg: Config) -> int:
     ok = True
     since = today_utc() - timedelta(days=90)
-    for source in sources.build(cfg.sources):
-        result = Catalog([source]).search(["ECG"], since, None, 5)
+    built = sources.build(cfg.sources)
+    with ThreadPoolExecutor(len(built)) as pool:
+        results = list(pool.map(lambda source: Catalog([source]).search(["ECG"], since, None, 5), built))
+    for source, result in zip(built, results):
         if result.problems:
             ok = False
             print(f"✗ {source.name}: {result.problems[source.name]}")
@@ -128,16 +131,22 @@ def _work(args) -> Path:
 
 
 def cmd_start(args, cfg: Config) -> int:
+    if args.years is not None and (args.kind != "history" or not 1 <= args.years <= 100):
+        raise ValueError("--years takes 1 to 100 and only goes with --kind history.")
     if args.months:
         cfg.ask.recent_months = args.months
     http = Http(cache=args.data / ".cache")
     session = Session(cfg, Catalog(sources.build(cfg.sources, http)), Literature(http), today_utc(), log)
     session.kind = args.kind
+    if args.years:
+        session.evidence["since"] = months_ago(session.today, 12 * args.years).isoformat()
     with locked(_work(args)):
         path = _free_path(_work(args) / f"{slugify(args.goal)}.session.json")
         save_session(path, args.goal, session)
     print(f"session: {path.name.removesuffix('.session.json')}")
     print(f"today: {session.today} · recent: since {session.recent_since} · report language: {cfg.language} · sources: {', '.join(cfg.sources)}")
+    if args.years:
+        print(f"studies published since: {session.evidence['since']} (last {args.years} years)")
     return 0
 
 
@@ -164,7 +173,7 @@ def cmd_papers(args, cfg: Config) -> int:
 
 
 def cmd_used_by(args, cfg: Config) -> int:
-    return _step(args, cfg, lambda s, _: print(dossier.used_by(s, args.key, args.name or [], args.sort, args.limit, args.from_year)) or 0)
+    return _step(args, cfg, lambda s, _: print(dossier.used_by(s, args.key, args.name or [], args.sort, args.limit, args.from_year, args.all_years)) or 0)
 
 
 def cmd_open(args, cfg: Config) -> int:
@@ -185,7 +194,7 @@ def cmd_measure(args, cfg: Config) -> int:
 
 
 def cmd_cited_by(args, cfg: Config) -> int:
-    return _step(args, cfg, lambda s, _: print(dossier.cited_by(s, args.ref, args.sort, args.limit, args.query)) or 0)
+    return _step(args, cfg, lambda s, _: print(dossier.cited_by(s, args.ref, args.sort, args.limit, args.query, args.all_years)) or 0)
 
 
 def cmd_read(args, cfg: Config) -> int:
@@ -353,6 +362,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("goal")
     s.add_argument("--kind", choices=["research", *dossier.KINDS], default="research", help="which report will be written")
     s.add_argument("--months", type=int)
+    s.add_argument("--years", type=int, help="with --kind history: only studies of the last so many years")
     s.set_defaults(fn=cmd_start)
 
     def step(name: str, help: str, fn) -> argparse.ArgumentParser:
@@ -378,11 +388,13 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--sort", choices=sorts, default="relevance")
     s.add_argument("--from-year", type=int)
     s.add_argument("--limit", type=int, default=8)
+    s.add_argument("--all-years", action="store_true", help="search beyond the session's period")
     s = step("cited-by", "find papers that cite a paper", cmd_cited_by)
     s.add_argument("ref", help="P1, P2...")
     s.add_argument("--query", help="only citing papers that match this")
     s.add_argument("--sort", choices=sorts, default="cited")
     s.add_argument("--limit", type=int, default=8)
+    s.add_argument("--all-years", action="store_true", help="search beyond the session's period")
     s = step("read", "read a paper: full text where it is open, otherwise the abstract", cmd_read)
     s.add_argument("ref", help="P1, P2...")
     s.add_argument("--about", action="append", help="show the paragraphs with this word first (can be repeated)")

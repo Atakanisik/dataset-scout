@@ -1,54 +1,119 @@
 # biomed-data-scout
 
-Açık bilimsel veri setlerini her gün tarayan, yenileri akademik ölçütlerle değerlendirip haber veren ve araştırma hedefini söylediğinde sana uygun veri setleriyle çalışma önerileri sunan bir AI agent.
-
 [English README](README.md)
 
-**API anahtarı gerekmez.** Projeyi [Claude Code](https://claude.com/claude-code)'da açarsın, kendi Claude hesabınla çalışır.
+## Amaç
 
-## Başlangıç
+Biyomedikal bir çalışma için doğru açık veri setini bulmak günler alır: birçok depoyu elle taramak, dosyalarda gerçekte ne olduğunu anlamak ve o veriyle daha önce kimin ne yaptığını okumak gerekir. **biomed-data-scout bu ön hazırlığı senin yerine yapan bir AI agent'tır.** Biyomedikal sinyal ve görüntülerle (EKG, EEG, EMG, giyilebilir sensörler, radyoloji, patoloji) çalışan araştırmacılar ve öğrenciler içindir.
 
-Gerekenler: Claude Code'u kapsayan bir Claude planı ve Python 3.11+ (ya da [uv](https://docs.astral.sh/uv/)).
+Beş soruyu yanıtlar:
+
+| Sorun | Komut |
+|---|---|
+| Araştırma hedefime hangi açık veri setleri uyar, onlarla ne çalışabilirim? | `/find-datasets` |
+| Hangi yeni veri setleri çıktı, hangileri çalışmaya değer? | `/daily-scan` |
+| Bu veri seti yeterince iyi mi, ne için kullanılamaz? | `/check-usability` |
+| Bu veri setini kimler kullandı, ne sordular, ne buldular? | `/check-history` |
+| Bu veriyle yeni ne yapılabilir? | `/create-idea` |
+
+Her yanıt, kaynaklarıyla birlikte yazılmış bir rapordur ve `reports/` klasörüne kaydedilir. Gerçek denemelerden, içeriği değiştirilmemiş örnekler: [PTB-XL'in kullanılabilirliği](examples/check-usability-PTB-XL.tr.md), [BUS-BRA'nın tarihçesi](examples/check-history-BUS-BRA.md) (İngilizce), [demans EEG'si için fikirler](examples/create-idea-dementia-EEG.md) (İngilizce).
+
+**Nasıl kurulu?** Beyin Claude'dur: ne arayacağına karar verir, okur ve değerlendirir. Bu depodaki Python programı ona araçlarını verir ve işini denetler: kaynakları tarar, dosyaları ölçer, içindeki bir alıntı veya sayı kaynakta yoksa raporu geri çevirir. `.claude/skills/` altındaki skill dosyaları yalnızca görevleri tarif eder. **[Claude Code](https://claude.com/claude-code) içinde, kendi Claude hesabınla çalışır; API anahtarı gerekmez.**
+
+## Kurulum
+
+Gerekenler:
+- Claude Code'u kapsayan bir Claude planı (Pro ve üstü; ücretsiz plan kapsamıyor)
+- [Python](https://www.python.org/downloads/) 3.11 veya yenisi
+- [Git](https://git-scm.com/downloads)
+
+**1. Claude Code'u kur** (yoksa):
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash      # macOS, Linux, WSL
+irm https://claude.ai/install.ps1 | iex             # Windows PowerShell
+```
+
+**2. Projeyi indir:**
 
 ```bash
 git clone https://github.com/Atakanisik/dataset-scout.git biomed-data-scout
 cd biomed-data-scout
+```
+
+**3. Paketleri kur ve kaynakları dene:**
+
+```bash
+python3 scout.py sources        # Windows'ta: python scout.py sources
+```
+
+İlk çalıştırma, projenin ihtiyacı olan her şeyi (`httpx`, `pydantic`, `PyYAML`, `openpyxl`) proje içindeki `.venv` klasörüne kurar; senin ayrıca kütüphane kurman gerekmez. Ardından çalışan her kaynağın yanında ✓ görünür. [Kaggle anahtarı](#claude-olmadan) yoksa `✗ kaggle` görmen normaldir; diğerleri onsuz çalışır.
+
+**4. Bu klasörde Claude Code'u başlat** ve istendiğinde Claude hesabınla giriş yap:
+
+```bash
 claude
 ```
 
-Sonra hedefini yaz:
+Sonradan güncellemek için: `git pull`. Claude masaüstü uygulamasında ve [claude.ai/code](https://claude.ai/code)'da da çalışır; bulutta önce [ağ iznini](#bulutta-ağ-izni) açman gerekir.
+
+## Kullanım
+
+Komutu Claude Code'a yaz. Veri setini linkiyle, DOI'siyle veya adıyla verebilirsin.
+
+### `/find-datasets`: hedefe uygun veri seti
 
 ```
 /find-datasets Giyilebilir EMG ile kas yorgunluğunu denekten bağımsız tahmin etmek istiyorum
 ```
 
-ya da kategorilerindeki yenileri taratmak için:
+Önce son 6 ayda çıkan, sonra daha eski uygun veri setlerini listeler ve çalışma önerir.
+
+### `/daily-scan`: yeni ne var?
 
 ```
 /daily-scan
+/daily-scan en fazla 15 kayıt
 ```
 
-Aklında belli bir veri seti varsa linkini, DOI'sini veya adını ver:
+[Kategorilerdeki](#kategoriler) yeni veri setlerini tarar ve puanlar. Sınıra sığmayanlar sonraki çalıştırmaya kalır. [Her gün kendiliğinden](#her-gün-kendiliğinden) de çalışabilir.
 
-| Komut | Ne verir |
-|---|---|
-| `/check-usability PTB-XL` | Veri seti var mı, dosyalarından ölçülen kalitesi, ne için kullanılabilir ve kullanılamaz |
-| `/check-history PTB-XL` | Ne zaman yayımlandı ve değişti, kimler kullandı, ne sordular, ne buldular |
-| `/create-idea PTB-XL` | Literatürde açık kalan boşluklar için, mevcut çalışmalarla sınanmış yeni araştırma fikirleri |
+### `/check-usability`: bu veri seti yeterince iyi mi?
 
-Aklındakini de ekleyebilirsin: `/check-usability PTB-XL aritmi sınıflandırmak istiyorum`, `/create-idea PTB-XL yüksek lisans tezi düzeyinde`.
+```
+/check-usability PTB-XL
+/check-usability PTB-XL aritmi sınıflandırmak istiyorum
+```
 
-Her biri dosyaları ve makaleleri okuduğu için yaklaşık 5-15 dakika sürer.
+Veri setinin var olup olmadığını söyler, kalitesini ölçer, ne için kullanılabileceğini ve kullanılamayacağını listeler.
 
-Gerçek denemelerden çıkan, içeriği değiştirilmemiş raporlar: [PTB-XL'in kullanılabilirliği](examples/check-usability-PTB-XL.tr.md), [BUS-BRA'nın tarihçesi](examples/check-history-BUS-BRA.md) (İngilizce), [demans EEG'si için fikirler](examples/create-idea-dementia-EEG.md) (İngilizce).
+### `/check-history`: bununla ne yapılmış?
 
-Komut yerine düz cümleyle de sorabilirsin. **Hangi dilde yazarsan rapor o dilde gelir.** Sabit başlıklar İngilizce ve Türkçe var; diğer dillerde başlıklar İngilizce kalır. Gerekli paketler ilk çalıştırmada `.venv` klasörüne kurulur. Raporlar `reports/` altına yazılır.
+```
+/check-history PTB-XL
+/check-history PTB-XL son 5 yıl
+/check-history https://physionet.org/content/mitdb/1.0.0/ son 10 yıl
+```
 
-Claude masaüstü uygulamasında veya [claude.ai/code](https://claude.ai/code)'da da çalışır. Bulutta önce [ağ iznini](#bulutta-ağ-izni) açman gerekir.
+Veri setinin ne zaman yayımlanıp değiştiğini, hangi çalışmaların kullandığını, ne sorup ne bulduklarını anlatır. **"Son 5 yıl" veya "son 10 yıl" gibi bir süre eklersen yalnızca o dönemin çalışmalarını kapsar;** istediğin yıl sayısını yazabilirsin. Süre yazmazsan bütün yıllara bakar. Veri setini tanıtan makale her durumda yer alır. Bir soruya "sorulmamış" denmeden önce daha eski çalışmalar da aranır.
 
-Kullanım, senin Claude planının limitinden düşer. Çok kayıt çıkan günlerde `/daily-scan en fazla 15 kayıt` diyerek sınırlayabilirsin; kalanlar sonraki çalıştırmada sıraya girer.
+### `/create-idea`: bundan sonra ne yapılabilir?
 
-## Ne yapar?
+```
+/create-idea PTB-XL
+/create-idea PTB-XL yüksek lisans tezi düzeyinde
+```
+
+Literatürdeki boşluklar için, her biri mevcut çalışmalarla sınanmış yeni araştırma fikirleri önerir.
+
+### Bilmende yarar var
+
+- **Dil:** Hangi dilde yazarsan rapor o dilde gelir. Sabit başlıklar İngilizce ve Türkçe var; diğer dillerde İngilizce kalır.
+- **Düz cümle de olur:** "Son 5 yılda BUS-BRA veri setini kimler kullanmış?"
+- **Süre:** Tek veri seti inceleyen üç komut, dosyaları ve makaleleri okuduğu için yaklaşık 5-15 dakika sürer.
+- **Maliyet:** Kullanım, kendi Claude planının limitinden düşer.
+
+## Raporlarda ne var?
 
 **Hedefini söylersin, araştırır.** Raporda şunlar olur:
 - **Son 6 ayda yayımlanan** uygun veri setleri ve ayrı başlıkta **daha eski ama uygun** olanlar
@@ -62,8 +127,6 @@ Kullanım, senin Claude planının limitinden düşer. Çok kayıt çıkan günl
 - *Kullanılabilirlik:* Etiket kalitesi, ölçek, veri sızıntısına karşı güvenlik gibi sekiz boyutu puanlar; her birinin dosyalarda mı görüldüğünü yoksa yalnızca kaynağın beyanı mı olduğunu yazar. Eksik değerler, yinelenenler, sınıf sayıları, kişi başına kayıt ve hazır bölmelerin aynı kişiyi iki tarafa koyup koymadığı tablolardan ölçülür. Büyük arşivlerin içine indirmeden bakılır.
 - *Tarihçe:* Sürümler, kullanan çalışmaların soruları ve bulguları, sonuçların çeliştiği yerler, kimsenin sormamış göründüğü sorular.
 - *Fikirler:* Biyomedikal ve elektrik-elektronik mühendisliği, sinyal ve görüntü işleme ve yapay zekâ uzmanı gibi çalışır. Her fikir dayandığı mekanizma, yöntem, değerlendirme, en yakın çalışma, riskler ve ilk adımla gelir. Zaten yapılmış olduğu anlaşılan fikirler de listelenir.
-
-Aramayı ve denetimi projedeki Python programı, okuyup değerlendirmeyi Claude yapar.
 
 ## Yanlış bilgiye karşı önlemler
 
