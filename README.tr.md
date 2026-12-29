@@ -16,7 +16,7 @@ Beş soruyu yanıtlar:
 | Bu veri setini kimler kullandı, ne sordular, ne buldular? | `/check-history` |
 | Bu veriyle yeni ne yapılabilir? | `/create-idea` |
 
-Her yanıt, kaynaklarıyla birlikte yazılmış bir rapordur ve `reports/` klasörüne kaydedilir. Gerçek denemelerden, içeriği değiştirilmemiş örnekler: [PTB-XL'in kullanılabilirliği](examples/check-usability-PTB-XL.tr.md), [BUS-BRA'nın tarihçesi](examples/check-history-BUS-BRA.md) (İngilizce), [demans EEG'si için fikirler](examples/create-idea-dementia-EEG.md) (İngilizce).
+Her yanıt, kaynaklarıyla birlikte yazılmış bir rapordur ve `reports/` klasörüne kaydedilir. Gerçek denemelerden, içeriği değiştirilmemiş örnekler: [PTB-XL'in kullanılabilirliği](examples/check-usability-PTB-XL.tr.md), [MIT-BIH Arrhythmia'nın son 5 yılı](examples/check-history-MIT-BIH-last-5-years.tr.md), [BUS-BRA'nın tarihçesi](examples/check-history-BUS-BRA.md) (İngilizce), [demans EEG'si için fikirler](examples/create-idea-dementia-EEG.md) (İngilizce).
 
 **Nasıl kurulu?** Beyin Claude'dur: ne arayacağına karar verir, okur ve değerlendirir. Bu depodaki Python programı ona araçlarını verir ve işini denetler: kaynakları tarar, dosyaları ölçer, içindeki bir alıntı veya sayı kaynakta yoksa raporu geri çevirir. `.claude/skills/` altındaki skill dosyaları yalnızca görevleri tarif eder. **[Claude Code](https://claude.com/claude-code) içinde, kendi Claude hesabınla çalışır; API anahtarı gerekmez.**
 
