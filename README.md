@@ -38,7 +38,7 @@ Already have a dataset in mind? Give its link, DOI or name:
 
 You can add what you have in mind: `/check-usability PTB-XL for training an arrhythmia classifier`, `/create-idea PTB-XL at master's thesis level`.
 
-Each of these takes about 10-15 minutes, because it reads the files and the papers.
+Each of these takes about 5-15 minutes, because it reads the files and the papers.
 
 You can also just ask in plain words. **Write in your own language and the report comes in that language.** Fixed headings are available in English and Turkish; for other languages the headings stay in English.
 

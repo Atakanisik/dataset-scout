@@ -35,6 +35,10 @@ def render(session: Session) -> str:
     return "\n".join(lines + problems_section(session.source_problems, t))
 
 
+def code(text: str) -> str:
+    return f"`{text.replace(chr(96), chr(39))}`"
+
+
 def _bullets(items: list[str]) -> list[str]:
     return [f"- {safe(i)}" for i in items] + [""] if items else []
 
@@ -84,7 +88,7 @@ def _measured(s: Session, d: Dataset, t: Translate) -> list[str]:
             parts.append(f"{t('surplus identical files')}: {x['identical_files']['surplus']}")
         if x["empty_files"]:
             parts.append(f"{t('empty files')}: {x['empty_files']}")
-        lines.append(f"- `{where or t('top level')}`: {' · '.join(parts)}")
+        lines.append(f"- {code(where or t('top level'))}: {' · '.join(parts)}")
     for path, x in tables.items():
         if not x["rows"]:
             continue
@@ -95,7 +99,7 @@ def _measured(s: Session, d: Dataset, t: Translate) -> list[str]:
         parts.append(f"{t('missing values')}: {shown or t('none')}")
         for p in x.get("rows_per_person", [])[:2]:
             parts.append(f"{safe(p['column'])}: {p['distinct']} {t('distinct')}, {t('at most')} {p['max_rows_per_value']} {t('rows each')}")
-        lines.append(f"- `{path}`: {' · '.join(parts)}")
+        lines.append(f"- {code(path)}: {' · '.join(parts)}")
     return lines + _measures(s, d, t) + [""]
 
 
@@ -107,9 +111,9 @@ def _measures(s: Session, d: Dataset, t: Translate) -> list[str]:
             shown = ", ".join(f"{safe(c['label'])} {c['rows']}" + (f"/{c['people']}" if "people" in c else "") for c in labels["counts"][:25])
             unit = f"{t('rows')}/{t('people')}" if labels["person"] else t("rows")
             more = " …" if labels["labels"] > 25 else ""
-            lines.append(f"- `{safe(labels['count'])}` ({unit}){part}: {shown}{more}")
+            lines.append(f"- {code(labels['count'])} ({unit}){part}: {shown}{more}")
         if o := x.get("overlap"):
-            lines.append(f"- {t('Split by')} `{safe(o['split'])}`{part}: {o['people']} {t('people')}, {t('in more than one part')}: {o['in_several_parts']}")
+            lines.append(f"- {t('Split by')} {code(o['split'])}{part}: {o['people']} {t('people')}, {t('in more than one part')}: {o['in_several_parts']}")
     return list(dict.fromkeys(lines))
 
 

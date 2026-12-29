@@ -38,7 +38,7 @@ Aklında belli bir veri seti varsa linkini, DOI'sini veya adını ver:
 
 Aklındakini de ekleyebilirsin: `/check-usability PTB-XL aritmi sınıflandırmak istiyorum`, `/create-idea PTB-XL yüksek lisans tezi düzeyinde`.
 
-Her biri dosyaları ve makaleleri okuduğu için yaklaşık 10-15 dakika sürer.
+Her biri dosyaları ve makaleleri okuduğu için yaklaşık 5-15 dakika sürer.
 
 Komut yerine düz cümleyle de sorabilirsin. **Hangi dilde yazarsan rapor o dilde gelir.** Sabit başlıklar İngilizce ve Türkçe var; diğer dillerde başlıklar İngilizce kalır. Gerekli paketler ilk çalıştırmada `.venv` klasörüne kurulur. Raporlar `reports/` altına yazılır.
 
