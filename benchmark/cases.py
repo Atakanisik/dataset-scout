@@ -12,6 +12,7 @@ import hashlib
 import io
 import json
 import random
+import re
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -175,8 +176,10 @@ def _plant_renamed(case, rng):
     used, copies = {r[case.record] for r in case.rows}, []
     for r in _pick(rng, case.rows, 0.02, 0.05):
         new = dict(r)
+        # Only the last number changes: the others often stand for the person, who stays the same.
+        head, number, tail = re.fullmatch(r"(.*?)(\d*)(\D*)", r[case.record], re.S).groups()
         while new[case.record] in used:
-            new[case.record] = "".join(rng.choice("0123456789") if c.isdigit() else c for c in r[case.record])
+            new[case.record] = f"{head}{rng.randrange(1, 10 ** max(2, len(number)))}{tail}"
         used.add(new[case.record])
         copies.append(new)
     return _insert(case, rng, copies)
@@ -403,6 +406,9 @@ DEFECTS = {
 }
 
 
+COPYING = ("label_conflict", "renamed_duplicates", "exact_duplicates")
+
+
 def present(case: Case) -> dict[str, dict]:
     return {id: found for id, d in DEFECTS.items() if (found := d.measure(case))}
 
@@ -419,6 +425,8 @@ def finish(case: Case) -> Case:
 def planted_case(clean: Case, wanted: list[str], seed: str, attempts: int = 30) -> tuple[Case, dict] | None:
     """The case and its measured answer key, or None if this dataset does not allow this combination."""
     natural = present(clean)
+    # Rows are copied last. A value changed afterwards would make some copies differ, and the key would miss those.
+    wanted = sorted(wanted, key=COPYING.__contains__)
     if set(wanted) & set(natural):
         return None
     for attempt in range(attempts):

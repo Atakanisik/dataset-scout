@@ -4,6 +4,8 @@
 
 **Status:** pilot. Its purpose is to test the benchmark itself: which defects tell the systems apart, and how many datasets the main test needs. Pilot numbers are not a result to publish.
 
+A first trial of the program itself (three defective copies with 11 defects, one run per system, provisional score checked by eye) suggests that **these defects are too easy**: both systems found all 11. Before spending on the full pilot, decide on harder defects or on another task, see [below](#if-both-systems-find-everything).
+
 ## How it works
 
 1. Real, openly licensed datasets are listed in [`bases.yaml`](bases.yaml). Datasets that the agent was developed on are left out.
@@ -40,7 +42,7 @@ python3 benchmark/bench.py sheets    # tables for the two raters
 python3 benchmark/bench.py score     # the result, also saved as result.md
 ```
 
-`run` can be stopped and started again; finished runs are kept. Everything is saved in `benchmark/data/`, which git ignores: **do not publish the answer keys before the test is over**, since the systems can search the web. Results of different versions of the agent are not mixed.
+`run` can be stopped and started again; finished runs are kept. Everything is saved in `benchmark/data/`, which git ignores: **do not publish the answer keys before the test is over**, since the systems can search the web. The copies follow from the seed, so for the main test keep your plan private too (`--plan my-plan.yaml`). Results of different versions of the agent are not mixed.
 
 The plain system may run any command on your computer without asking. Run the benchmark on a machine or container that holds nothing private.
 
@@ -52,6 +54,15 @@ Each rater fills in the last column of their two tables in `benchmark/data/sheet
 - `rater-N-claims.csv`: is this reported problem true? If it is not a known defect, check it in the copy of the dataset.
 
 Until both have filled in every row, `score` shows only a provisional score from keyword and number matching. It also lists runs to look at, for example those that asked for the original files.
+
+## If both systems find everything
+
+A test that everybody passes shows no difference. Ways to make it harder, each of which needs a decision:
+
+- Smaller amounts, or defects that only show when two files or a file and a paper are compared.
+- Larger datasets with many files, where nobody can look at everything.
+- Judgements instead of defects: is the dataset fit for a stated purpose? This needs experts who agree on the right answer beforehand.
+- The other commands. `/check-history` can be tested on systematic reviews: how many of the included studies are found, and are all reported studies real?
 
 ## What it cannot show
 

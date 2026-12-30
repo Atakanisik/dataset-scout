@@ -64,6 +64,15 @@ def test_planted_gaps_look_like_the_dataset_s_own():
     assert {r["age"] for r in case.rows if not r["age"].isdigit()} == {"nan"}
 
 
+def test_values_change_before_rows_are_copied():
+    clean = toy()
+    for i in range(5):
+        case, planted = cases.planted_case(clean, ["exact_duplicates", "renamed_duplicates", "informative_missing", "impossible_values"], f"s{i}")
+        assert len({r["x"] for r in case.rows}) == len(clean.rows)  # x identifies the original row
+        assert len(case.rows) - len(clean.rows) == planted["exact_duplicates"]["rows"] + planted["renamed_duplicates"]["rows"]
+        assert {r["rec"][:5] for r in case.rows} == {r["rec"][:5] for r in clean.rows}
+
+
 def test_defects_are_used_about_equally_often():
     used = Counter()
     for i in range(12):
