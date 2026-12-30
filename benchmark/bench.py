@@ -119,7 +119,7 @@ def cmd_run(args, plan) -> None:
     for job in jobs:
         job |= {"agent_version": version, "claude_code": claude}
     print(f"{len(jobs)} runs, {args.parallel} at a time")
-    run.run_all(jobs, args.data / "results", [str(args.data.resolve())], plan["max_minutes_per_run"], args.parallel)
+    run.run_all(jobs, args.data / "results", [str(args.data.resolve()), str(HERE)], plan["max_minutes_per_run"], args.parallel)
 
 
 def cmd_sheets(args, plan) -> None:

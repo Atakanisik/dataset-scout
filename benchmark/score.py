@@ -178,5 +178,7 @@ def _oddities(r: dict) -> list[str]:
     if r["looked_at_key"]:
         out.append("**touched the answer keys; exclude it**")
     if r["looked_at_original"]:
-        out.append(f"looked at the original dataset ({len(r['looked_at_original'])} times); check whether it found defects by comparing")
+        out.append(f"asked for the original data files ({len(r['looked_at_original'])} times); exclude it if it compared the copy with them")
+    if r.get("used_shared_folder"):
+        out.append(f"used the system's temporary folder ({len(r['used_shared_folder'])} times); check that it did not read files of another run")
     return out

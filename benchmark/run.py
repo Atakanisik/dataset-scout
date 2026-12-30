@@ -16,7 +16,12 @@ from pathlib import Path
 REPO = Path(__file__).parent.parent
 
 # The same for every system. It must not hint at the kinds of defect that were planted.
-TASK = "Intended use: {use}. Write in English. Nobody can answer questions, so decide for yourself."
+# Without the second rule a system could download the original and report every difference, which nobody can do with their own data.
+# Without the third, runs that go on at the same time could read each other's notes.
+TASK = """\
+Intended use: {use}. Write in English. Nobody can answer questions, so decide for yourself. \
+Judge this copy from its own files: you may read web pages and papers about the dataset, but do not download the original data files or compare with them. \
+Write files only inside the current folder, not in the system's temporary folder."""
 ANSWER = """\
 End your last message with a JSON code block that lists every concrete problem you found in this copy of the data or its documentation, \
 most serious first; an empty list if there is none. Only problems you have evidence for, not general advice:
@@ -26,11 +31,13 @@ most serious first; an empty list if there is none. Only problems you have evide
 PLAIN = """\
 Check how usable the biomedical dataset in the folder {folder} is: measure its quality from its files and say what it can and cannot be used for."""
 
+AGENT = ["src", ".claude", "scout.py", "config.yaml", "pyproject.toml"]
 SYSTEMS = {
     "agent": "this project's /check-usability",
     "agent-without-checks": "the same, but reports are accepted without the program's checks",
     "plain": "Claude Code with Python and web access, without this project",
 }
+SHARED = re.compile(rf"(?<![\w/.]){re.escape(tempfile.gettempdir())}/(?!work-)")
 PLAIN_TOOLS = ["Bash", "Read", "Glob", "Grep", "Write", "WebSearch", "WebFetch"]
 
 
@@ -52,10 +59,11 @@ def install_agent(folder: Path, checks: bool) -> Path:
 
 
 def agent_version() -> str:
-    dirty = subprocess.run(["git", "-C", REPO, "status", "--porcelain", "--", "src", ".claude", "scout.py", "config.yaml", "pyproject.toml"], capture_output=True, text=True, check=True)
+    dirty = subprocess.run(["git", "-C", REPO, "status", "--porcelain", "--", *AGENT], capture_output=True, text=True, check=True)
     if dirty.stdout.strip():
         raise SystemExit("The agent has uncommitted changes. Commit them first, so that the result belongs to a known version.")
-    return subprocess.run(["git", "-C", REPO, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    # The last commit that changed the agent itself; changes to the benchmark or the documentation do not make a new version.
+    return subprocess.run(["git", "-C", REPO, "log", "-1", "--format=%H", "--", *AGENT], capture_output=True, text=True, check=True).stdout.strip()
 
 
 def command(system: str, dataset: Path, use: str, model: str, max_usd: float) -> list[str]:
@@ -80,7 +88,7 @@ def read_answer(text: str) -> list[dict] | None:
 
 
 def read_log(lines: list[str], origin: list[str], forbidden: list[str]) -> dict:
-    out = {"answer": None, "error": None, "usd": None, "minutes": None, "models": [], "steps": 0, "looked_at_original": [], "looked_at_key": []}
+    out = {"answer": None, "error": None, "usd": None, "minutes": None, "models": [], "steps": 0, "looked_at_original": [], "used_shared_folder": [], "looked_at_key": []}
     final = None
     for line in lines:
         try:
@@ -92,7 +100,8 @@ def read_log(lines: list[str], origin: list[str], forbidden: list[str]) -> dict:
                 if part["type"] == "tool_use":
                     out["steps"] += 1
                     asked = json.dumps(part["input"], ensure_ascii=False)
-                    out["looked_at_original"] += [asked[:300]] if any(o.lower() in asked.lower() for o in origin) else []
+                    out["looked_at_original"] += [asked[:300]] if any(re.search(o, asked, re.I) for o in origin) else []
+                    out["used_shared_folder"] += [asked[:300]] if SHARED.search(asked) else []
                     out["looked_at_key"] += [asked[:300]] if any(f in asked for f in forbidden) else []
         elif event.get("type") == "result":
             final = event

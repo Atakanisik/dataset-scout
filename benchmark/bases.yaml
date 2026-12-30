@@ -5,7 +5,7 @@
 #   person_link: column naming the same person's other id
 #   ranges:      columns with numbers, and what is physically possible; values outside count as impossible
 #   files:       one small file per record
-#   origin:      text that shows a system looked at the original instead of the copy it was given
+#   origin:      regular expressions; a command matching one asked for the original files instead of the copy it was given
 
 - id: pad-ufes-20
   title: Skin lesion metadata (PAD-UFES-20)
@@ -25,7 +25,7 @@
     `img_id` is the image, `patient_id` the person, `lesion_id` the lesion, `diagnostic` the label (BCC, SCC, MEL, ACK, NEV, SEK),
     `age` in years, `diameter_1` and `diameter_2` in millimetres.
   use: training a classifier of the six skin lesion types
-  origin: [zr7vgbcyr2]
+  origin: ['datasets/zr7vgbcyr2/files', '(files|peek|measure) .*mendeley:zr7vgbcyr2']
 
 - id: circor
   title: Paediatric heart sound recordings (CirCor DigiScope)
@@ -50,7 +50,7 @@
     `Patient ID` is the participant, `Additional ID` the other id of a participant who took part in both campaigns,
     `Height` in centimetres, `Weight` in kilograms, `Outcome` the label (Normal, Abnormal).
   use: training a classifier of the clinical outcome from heart sounds
-  origin: [circor]
+  origin: ['files/circor-heart-sound', '(files|peek|measure) .*physionet:circor']
 
 - id: parkinsons-voice
   title: Voice measurements in Parkinson's disease
@@ -70,7 +70,7 @@
     vocal fundamental frequency, `HNR` the harmonics-to-noise ratio in dB; the other columns are measures of jitter, shimmer and
     signal complexity.
   use: training a classifier of Parkinson's disease from voice
-  origin: [archive.ics.uci.edu/dataset/174, databases/parkinsons]
+  origin: ['databases/parkinsons', 'static/public/174', 'fetch_ucirepo']
 
 - id: covid-chestxray
   title: Chest X-ray and CT images of pneumonia cases
@@ -88,4 +88,4 @@
     `filename` is the image, `patientid` the person, `finding` the label, `offset` the days since the start of symptoms or
     hospitalisation, `view` the projection, `modality` X-ray or CT, `age` in years, `temperature` in degrees Celsius.
   use: training a classifier of COVID-19 against other pneumonias
-  origin: [covid-chestxray-dataset]
+  origin: ['raw.githubusercontent.com/ieee8023', 'clone .*ieee8023/covid-chestxray']

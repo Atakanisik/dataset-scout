@@ -57,6 +57,13 @@ def test_two_ids_of_one_person_count_as_one():
     assert cases.DEFECTS["split_leak"].measure(case)["people"] == 1
 
 
+def test_planted_gaps_look_like_the_dataset_s_own():
+    clean = toy()
+    clean.rows[0]["age"] = clean.rows[1]["age"] = "nan"
+    case, _ = cases.planted_case(clean, ["informative_missing"], "s")
+    assert {r["age"] for r in case.rows if not r["age"].isdigit()} == {"nan"}
+
+
 def test_defects_are_used_about_equally_often():
     used = Counter()
     for i in range(12):
@@ -83,8 +90,8 @@ def log(answer, *asked):
 
 
 def test_log_gives_the_answer_and_shows_forbidden_looks():
-    r = run.read_log(log(FOUND, "ls", "curl http://Toy-Origin/x", "cat /secret/keys/a.json"), ["toy-origin"], ["/secret"])
-    assert r["answer"] == FOUND and r["error"] is None and r["steps"] == 3 and len(r["looked_at_original"]) == len(r["looked_at_key"]) == 1
+    r = run.read_log(log(FOUND, "ls /tmp/work-1/x", "curl http://Toy-Origin/x -o /tmp/x", "cat /secret/keys/a.json"), ["toy-origin"], ["/secret"])
+    assert r["answer"] == FOUND and r["error"] is None and r["steps"] == 3 and len(r["looked_at_original"]) == len(r["looked_at_key"]) == len(r["used_shared_folder"]) == 1
     assert run.read_log(log(None), [], [])["error"] == "no valid JSON list in the reply"
     assert run.read_log(log([]), [], [])["answer"] == []
     assert run.read_log(["not json"], [], [])["error"] == "stopped before the end"

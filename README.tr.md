@@ -83,9 +83,12 @@ Komutu Claude Code'a yaz. Veri setini linkiyle, DOI'siyle veya adıyla verebilir
 ```
 /check-usability PTB-XL
 /check-usability PTB-XL aritmi sınıflandırmak istiyorum
+/check-usability "/home/ben/ekg-calismam"
 ```
 
 Veri setinin var olup olmadığını söyler, kalitesini ölçer, ne için kullanılabileceğini ve kullanılamayacağını listeler.
+
+Bilgisayarındaki bir klasörü de verebilirsin, örneğin henüz yayımlamadığın kendi verini. Ajanın tablolardan ve metin dosyalarından okuduğu bölümler Claude'a gönderilir; bu yüzden yalnızca kimliksizleştirilmiş ve paylaşma iznin olan verileri kullan.
 
 ### `/check-history`: bununla ne yapılmış?
 
@@ -257,6 +260,10 @@ Bir veri seti birden çok kategoriye uyarsa listede önce gelenin altında göst
 - `scan.max_evaluate` günde en çok kaç veri setinin değerlendirileceğini belirler. Aşanlar kaybolmaz, ertesi güne kalır. Hazır kategorilerle günde ortalama 40 kadar yeni kayıt çıkıyor (Aralık 2026 ölçümü, Kaggle hariç).
 - İlk tarama yalnızca son 3 güne bakar, sonraki günlerde pencere `scan.days` kadar genişler. Daha eski veri setleri için hedefini sor.
 - Hedefin ve bulunan kayıtlar Claude'a gönderilir. Gizli araştırma fikirleri için kendi hesabının veri saklama ayarlarını hesaba kat.
+
+## Ne kadar iyi çalışıyor?
+
+Henüz bilinmiyor. [`benchmark/`](benchmark/README.md) klasöründe `/check-usability` için bir test var: gerçek veri setlerinin kopyalarına hata yerleştiriliyor ve ajanın bunların kaçını bulduğu, bu proje olmadan çalışan Claude Code ile karşılaştırılarak sayılıyor.
 
 ## Geliştirme
 

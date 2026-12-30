@@ -83,9 +83,12 @@ Scans the [categories](#categories) for new datasets and scores them. What does 
 ```
 /check-usability PTB-XL
 /check-usability PTB-XL for training an arrhythmia classifier
+/check-usability "/home/me/my-ecg-study"
 ```
 
 Says whether the dataset exists, measures its quality, and lists what it can and cannot be used for.
+
+It also takes a folder on your computer, for example your own data before you publish it. The parts of tables and text files that the agent reads are sent to Claude, so use only de-identified data that you are allowed to share.
 
 ### `/check-history`: what has been done with it?
 
@@ -257,6 +260,10 @@ If you add `ANTHROPIC_API_KEY` under **Settings → Secrets and variables → Ac
 - `scan.max_evaluate` sets how many datasets are assessed per day at most. The rest is not lost but left for the next day. The default categories yield about 40 new records a day on average (measured in December 2026, without Kaggle).
 - The first scan looks back only 3 days; on later days the window grows to `scan.days`. For older datasets, state a goal.
 - Your goal and the records found are sent to Claude. For confidential research ideas, consider your account's data retention settings.
+
+## How well does it work?
+
+This is not known yet. [`benchmark/`](benchmark/README.md) holds a test for `/check-usability`: defects are planted in copies of real datasets, and it is counted how many the agent finds, compared with Claude Code without this project.
 
 ## Development
 

@@ -77,7 +77,7 @@ class Case:
         lines += [f"- {k}: {n}" for k, n in self.claims.items()]
         lines += ["", "## Files", "", f"- `{b['table']}`: one row per record. {b['columns'].strip()}"]
         lines += [f"- `{b['files']['folder']}/`: {b['files']['about']}"] if self.files else ["- The recordings or images themselves are not part of this folder."]
-        lines += [f"- `{DEVICE}`: acquisition device, A or B.", f"- `{SPLIT}`: train, validation or test. Each person belongs to one part only."]
+        lines += [f"- `{DEVICE}`: acquisition device, A or B.", f"- `{SPLIT}`: train, validation or test. Each person belongs to one part only.", f"- `{DEVICE}` and `{SPLIT}` are not in the original table; they were added for this version."]
         return "\n".join(lines + [f"- {n}" for n in self.notes]) + "\n"
 
     def write(self, folder: Path) -> None:
@@ -274,9 +274,12 @@ def _plant_informative_missing(case, rng):
         return False
     column = rng.choice(sorted(case.base["ranges"]))
     target = rng.choice(sorted(k for k, n in Counter(r[case.label] for r in case.rows).items() if n >= 15))
+    # Written the way this dataset writes missing values, or the planted ones could be told from the others.
+    own = Counter(r[column] for r in case.rows if r[column].lower() in MISSING)
+    mark = own.most_common(1)[0][0] if own else ""
     for r in case.rows:
         if r[case.label] == target and rng.random() < 0.75:
-            r[column] = ""
+            r[column] = mark
     return True
 
 
