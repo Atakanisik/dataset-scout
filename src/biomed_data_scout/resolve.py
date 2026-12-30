@@ -32,4 +32,4 @@ def resolve(reference: str, sources: list[str]) -> tuple[str, str]:
             return source, m[1]
     if doi := normalize_doi(text):
         return ("physionet" if doi.startswith("10.13026/") else "datacite"), doi
-    raise ValueError(f"Not a dataset link, DOI or key: {reference!r}. To look up a name, use `find`.")
+    raise ValueError(f"Not a dataset link, DOI, key or existing folder: {reference!r}. To look up a name, use `find`.")

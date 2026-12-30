@@ -370,3 +370,26 @@ def test_skills_use_commands_that_exist(pytestconfig, scout):
             with pytest.raises(SystemExit) as e:
                 scout(command, "--help")
             assert e.value.code == 0, (skill, command)
+
+
+def test_folder_on_this_computer(scout, tmp_path):
+    folder = tmp_path / "my study"
+    (folder / "rec").mkdir(parents=True)
+    (folder / "README.md").write_text("Resting ECG of 20 adults.", encoding="utf-8")
+    (folder / "labels.csv").write_text(TABLE, encoding="utf-8")
+    (folder / "data.zip").write_bytes(make_zip())
+    for name in ("a", "b", "c"):
+        (folder / "rec" / f"{name}.dat").write_bytes(b"same" if name != "c" else b"else")
+    (folder / "link.csv").symlink_to(tmp_path / "elsewhere.csv")
+    scout("start", "mine", "--kind", "usability")
+    code, out = scout("open", "-s", "mine", folder)
+    assert code == 0 and '"key": "local:my study"' in out and "Resting ECG" in out
+    _, out = scout("files", "-s", "mine", "local:my study")
+    assert '"files": 6' in out and '"surplus": 1' in out and "link.csv" not in out
+    assert '"surplus": 1' in scout("files", "-s", "mine", "local:my study", "--inside", "data.zip")[1]
+    assert '"rows": 40' in scout("peek", "-s", "mine", "local:my study", "data.zip!d/labels.csv")[1]
+    assert '"rows": 40' in scout("peek", "-s", "mine", "local:my study", "labels.csv")[1]
+    assert "Not available" in scout("peek", "-s", "mine", "local:my study", "../report.json")[1]
+    report = usability(key="local:my study", quotes=["Resting ECG of 20 adults"])
+    code, text = scout.submit("mine", report)
+    assert code == 0 and "**my study**" in text and "files last changed" in text and str(tmp_path) not in text

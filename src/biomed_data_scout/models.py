@@ -14,6 +14,7 @@ DATE_LABELS = {
     "first": "published",
     "version": "this version published",
     "updated": "last updated",
+    "modified": "files last changed",
     "registered": "DOI registered, data may be older",
 }
 

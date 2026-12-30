@@ -48,6 +48,10 @@ class Source(ABC):
         """Files in one folder ("name/"), for sources whose `files` shows only the top level."""
         raise SourceUnavailable(f"There is no folder {path} in the file list of {self.name}.")
 
+    def with_checksums(self, files: list[File]) -> list[File]:
+        """Fills in missing checksums where that is cheap enough; identical files are found by them."""
+        return files
+
     def versions(self, dataset: Dataset) -> list[dict]:
         """[{"version": ..., "date": "YYYY-MM-DD"}], oldest first; empty if the source does not say."""
         return []

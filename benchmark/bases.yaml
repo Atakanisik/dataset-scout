@@ -1,0 +1,91 @@
+# Real, openly licensed datasets that the cases are prepared from.
+# To add one: it needs a table with a record id, a person id and a label. Do not use datasets the agent was developed on
+# (PTB-XL, BUS-BRA, MIT-BIH Arrhythmia, OpenNeuro ds004504).
+#   derive:      makes a column from another one with a regular expression (first group)
+#   person_link: column naming the same person's other id
+#   ranges:      columns with numbers, and what is physically possible; values outside count as impossible
+#   files:       one small file per record
+#   origin:      text that shows a system looked at the original instead of the copy it was given
+
+- id: pad-ufes-20
+  title: Skin lesion metadata (PAD-UFES-20)
+  table: metadata.csv
+  url: https://data.mendeley.com/public-files/datasets/zr7vgbcyr2/files/fa850265-57da-48f0-ba3e-998b3e44b1f6/file_downloaded
+  source: PAD-UFES-20, Mendeley Data, doi 10.17632/zr7vgbcyr2.1
+  license: CC BY 4.0
+  person: patient_id
+  record: img_id
+  label: diagnostic
+  ranges: {age: [0, 110], diameter_1: [0, 300]}
+  about: >
+    Clinical data for photographs of skin lesions taken with smartphones in a dermatology programme at the Federal University of
+    Espírito Santo, Brazil. All basal cell carcinomas, squamous cell carcinomas and melanomas are biopsy-proven; the other
+    diagnoses may be clinical, by consensus of dermatologists.
+  columns: >
+    `img_id` is the image, `patient_id` the person, `lesion_id` the lesion, `diagnostic` the label (BCC, SCC, MEL, ACK, NEV, SEK),
+    `age` in years, `diameter_1` and `diameter_2` in millimetres.
+  use: training a classifier of the six skin lesion types
+  origin: [zr7vgbcyr2]
+
+- id: circor
+  title: Paediatric heart sound recordings (CirCor DigiScope)
+  table: training_data.csv
+  url: https://physionet.org/files/circor-heart-sound/1.0.3/training_data.csv
+  source: CirCor DigiScope Phonocardiogram Dataset 1.0.3, PhysioNet, doi 10.13026/tshs-mw03
+  license: Open Data Commons Attribution License v1.0
+  person: Patient ID
+  person_link: Additional ID
+  record: Patient ID
+  label: Outcome
+  ranges: {Height: [25, 220], Weight: [1.5, 250]}
+  files:
+    folder: descriptions
+    suffix: .txt
+    url: https://physionet.org/files/circor-heart-sound/1.0.3/training_data/{record}.txt
+    about: one text file per patient listing the recordings and the clinical data. The sound files are not part of this folder.
+  about: >
+    Heart sounds recorded at up to four auscultation locations during two screening campaigns in Brazil (2014 and 2015), mostly
+    of children. `Outcome` is the overall clinical outcome, `Murmur` the murmur label given by an expert annotator.
+  columns: >
+    `Patient ID` is the participant, `Additional ID` the other id of a participant who took part in both campaigns,
+    `Height` in centimetres, `Weight` in kilograms, `Outcome` the label (Normal, Abnormal).
+  use: training a classifier of the clinical outcome from heart sounds
+  origin: [circor]
+
+- id: parkinsons-voice
+  title: Voice measurements in Parkinson's disease
+  table: voice.csv
+  url: https://archive.ics.uci.edu/ml/machine-learning-databases/parkinsons/parkinsons.data
+  source: Parkinsons, UCI Machine Learning Repository, doi 10.24432/C59C74
+  license: CC BY 4.0
+  derive: {subject: [name, "^(.*)_\\d+$"]}
+  person: subject
+  record: name
+  label: status
+  ranges: {"MDVP:Fo(Hz)": [50, 700], HNR: [0, 60]}
+  about: >
+    Measurements from sustained vowel recordings of people with and without Parkinson's disease, about six recordings per person.
+  columns: >
+    `name` is the recording, `subject` the person, `status` the label (1 Parkinson's disease, 0 healthy), `MDVP:Fo(Hz)` the average
+    vocal fundamental frequency, `HNR` the harmonics-to-noise ratio in dB; the other columns are measures of jitter, shimmer and
+    signal complexity.
+  use: training a classifier of Parkinson's disease from voice
+  origin: [archive.ics.uci.edu/dataset/174, databases/parkinsons]
+
+- id: covid-chestxray
+  title: Chest X-ray and CT images of pneumonia cases
+  table: metadata.csv
+  url: https://raw.githubusercontent.com/ieee8023/covid-chestxray-dataset/master/metadata.csv
+  source: ieee8023/covid-chestxray-dataset, GitHub
+  license: set per image, see the column `license`
+  person: patientid
+  record: filename
+  label: finding
+  ranges: {age: [0, 110]}
+  about: >
+    Metadata of chest X-ray and CT images collected from publications and websites. `finding` was taken from the text that came with the image.
+  columns: >
+    `filename` is the image, `patientid` the person, `finding` the label, `offset` the days since the start of symptoms or
+    hospitalisation, `view` the projection, `modality` X-ray or CT, `age` in years, `temperature` in degrees Celsius.
+  use: training a classifier of COVID-19 against other pneumonias
+  origin: [covid-chestxray-dataset]

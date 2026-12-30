@@ -36,14 +36,14 @@ def size(n: int | None) -> str | None:
 
 def link(d: Dataset) -> str:
     title = d.title if len(d.title) <= 180 else d.title[:177] + "..."
-    return f"[{safe(title)}](<{d.url}>)"
+    return f"[{safe(title)}](<{d.url}>)" if d.url else safe(title)
 
 
 def meta(d: Dataset, t: Translate) -> str:
     missing = t("not specified")
     return (
         f"`{d.source}` · {d.describe_date(t)} · {t('license')}: {safe(d.license) or missing} · "
-        f"{t('access')}: {safe(d.access) or missing} · {t('size')}: {size(d.size_bytes) or missing}"
+        f"{t('access')}: {safe(t(d.access)) if d.access else missing} · {t('size')}: {size(d.size_bytes) or missing}"
     )
 
 

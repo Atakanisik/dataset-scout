@@ -245,7 +245,7 @@ def list_files(s: Session, key: str, inside: str | None = None, match: str | Non
     if match:
         found = [f for f in found if match.lower() in f.path.lower()]
         return _show({"matching": len(found), "paths": [{"path": f.path, "bytes": f.size} for f in found[:80]]})
-    out = datafiles.summarize(found)
+    out = datafiles.summarize(source.with_checksums(found))
     s.evidence["files"].setdefault(key, {})[inside or ""] = {k: out[k] for k in ("files", "folders", "total_bytes", "by_type", "identical_files", "empty_files")}
     return _show(out)
 

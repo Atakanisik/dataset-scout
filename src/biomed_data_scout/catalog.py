@@ -3,13 +3,14 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date
+from pathlib import Path
 
 import httpx
 
 from .http import RETRY
 from .models import Dataset, deduplicate
 from .resolve import resolve
-from .sources import Source, SourceUnavailable
+from .sources import Local, Source, SourceUnavailable
 
 
 @dataclass
@@ -65,6 +66,8 @@ class Catalog:
         return self.sources[0].http
 
     def source(self, name: str) -> Source:
+        if name == Local.name:
+            return Local(self.http)
         found = next((s for s in self.sources if s.name == name), None)
         if found is None:
             raise ValueError(f"The source {name} is not enabled in config.yaml.")
@@ -75,10 +78,13 @@ class Catalog:
         return self.source(d.source).details(d)
 
     def open(self, reference: str) -> Dataset:
-        """The record behind a link, DOI or key, whether or not a search found it."""
+        """The record behind a link, DOI, key or folder, whether or not a search found it."""
         if reference in self.seen:
             return self.details(reference)
-        name, id = resolve(reference, [s.name for s in self.sources])
+        if ("/" in reference or "\\" in reference) and Path(reference).expanduser().is_dir():
+            name, id = Local.name, reference
+        else:
+            name, id = resolve(reference, [s.name for s in self.sources])
         try:
             d = self.source(name).fetch(id)
         except httpx.HTTPStatusError as e:

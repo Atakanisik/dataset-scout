@@ -10,6 +10,9 @@ import statistics
 import zipfile
 from collections import Counter
 from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
 from .http import Http
 
@@ -62,7 +65,13 @@ class RemoteFile(io.RawIOBase):
         return len(data)
 
 
+def local_path(url: str) -> Path | None:
+    return Path(url2pathname(urlsplit(url).path)) if url.startswith("file:") else None
+
+
 def _archive(http: Http, file: File) -> zipfile.ZipFile:
+    if path := local_path(file.url):
+        return zipfile.ZipFile(path)
     return zipfile.ZipFile(io.BufferedReader(RemoteFile(http, file.url), 1 << 20))
 
 
@@ -124,6 +133,9 @@ def read(http: Http, files: list[File], path: str) -> tuple[bytes, bool]:
                 raise ValueError(f"{outer} contains no {inner}. See `files --inside {outer}`.")
             with z.open(inner) as f:
                 data = f.read(MAX_BYTES + 1)
+    elif local := local_path(file.url):
+        with open(local, "rb") as f:
+            data = f.read(MAX_BYTES + 1)
     else:
         return http.read_start(file.url, MAX_BYTES)
     return data[:MAX_BYTES], len(data) > MAX_BYTES

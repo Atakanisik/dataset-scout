@@ -130,6 +130,8 @@ TR = {
     "No study using this dataset was found in the searches made.": "Yapılan aramalarda bu veri setini kullanan bir çalışma bulunamadı.",
     "Period covered": "Kapsanan dönem",
     "Older studies are left out, except the one that introduced the dataset.": "Veri setini tanıtan çalışma dışında daha eski çalışmalar alınmadı.",
+    "files last changed": "dosyaların son değişikliği",
+    "folder on this computer": "bu bilgisayardaki klasör",
     "full text": "tam metin",
     "full text read": "tam metni okundu",
     "abstract only": "yalnızca özet",

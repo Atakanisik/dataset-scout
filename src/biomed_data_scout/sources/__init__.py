@@ -4,6 +4,7 @@ from .datacite import DataCite
 from .figshare import Figshare
 from .huggingface import HuggingFace
 from .kaggle import Kaggle
+from .local import Local
 from .mendeley import Mendeley
 from .openneuro import OpenNeuro
 from .physionet import PhysioNet
@@ -21,4 +22,4 @@ def build(names: list[str], http: Http | None = None) -> list[Source]:
     return [ALL[n](http) for n in ALL if n in names]
 
 
-__all__ = ["ALL", "Source", "SourceUnavailable", "build"]
+__all__ = ["ALL", "Local", "Source", "SourceUnavailable", "build"]

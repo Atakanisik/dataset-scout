@@ -398,7 +398,7 @@ def main(argv: list[str] | None = None) -> int:
     s = step("read", "read a paper: full text where it is open, otherwise the abstract", cmd_read)
     s.add_argument("ref", help="P1, P2...")
     s.add_argument("--about", action="append", help="show the paragraphs with this word first (can be repeated)")
-    step("open", "open a dataset by link, DOI or key", cmd_open).add_argument("reference")
+    step("open", "open a dataset by link, DOI, key or folder on this computer", cmd_open).add_argument("reference")
     s = step("files", "list a dataset's files without downloading them", cmd_files)
     s.add_argument("key")
     s.add_argument("--inside", help="look into this .zip file or folder")
